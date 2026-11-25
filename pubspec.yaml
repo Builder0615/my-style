@@ -1,0 +1,54 @@
+name: posewear
+description: "My Style outfit inspiration and AI try-on for Android and iOS."
+publish_to: 'none'
+version: 0.0.1+1
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  dio: ^5.11.1
+  dio_cache_interceptor: ^4.0.7
+  easy_refresh: ^3.5.1
+  extended_image: ^10.1.0
+  flutter:
+    sdk: flutter
+  flutter_svg: ^2.3.2
+  flutter_secure_storage: ^11.2.0
+  gal: ^3.0.1
+  get: ^4.7.3
+  image_picker: ^1.2.4
+  logger: ^2.8.0
+  path_provider: ^2.1.6
+  shared_preferences: ^2.5.6
+  tdesign_flutter: ^1.1.0
+  freezed_annotation: ^3.1.0
+  json_annotation: ^4.12.0
+  share_plus: ^13.3.1
+  screenshot: ^3.0.0
+  permission_handler: ^13.0.2
+  photo_view: ^0.15.0
+
+dev_dependencies:
+  build_runner: ^2.16.2
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_gen_runner: ^5.15.0
+  flutter_lints: ^6.0.0
+  freezed: ^4.0.3
+  json_serializable: ^6.15.2
+
+flutter_gen:
+  output: lib/gen/
+  line_length: 80
+  integrations:
+    image: true
+    flutter_svg: true
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/icons/
+    - assets/providers/
