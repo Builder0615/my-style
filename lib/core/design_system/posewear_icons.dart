@@ -50,21 +50,31 @@ class PoseWearGlyph extends StatelessWidget {
 
 /// Displays a full-color ImageGen illustration from a FlutterGen asset.
 class PoseWearArtwork extends StatelessWidget {
-  const PoseWearArtwork({required this.asset, this.size = 64, super.key});
+  const PoseWearArtwork({
+    required this.asset,
+    this.size = 64,
+    this.width,
+    this.height,
+    super.key,
+  });
 
   final AssetGenImage asset;
   final double size;
+  final double? width;
+  final double? height;
 
   @override
   Widget build(BuildContext context) {
-    final pixelSize = (size * MediaQuery.devicePixelRatioOf(context)).round();
+    final renderWidth = width ?? size;
+    final renderHeight = height ?? size;
+    final pixelScale = MediaQuery.devicePixelRatioOf(context);
     return ExtendedImage.asset(
       asset.path,
-      width: size,
-      height: size,
+      width: renderWidth,
+      height: renderHeight,
       fit: BoxFit.contain,
-      cacheWidth: pixelSize,
-      cacheHeight: pixelSize,
+      cacheWidth: (renderWidth * pixelScale).round(),
+      cacheHeight: (renderHeight * pixelScale).round(),
       filterQuality: FilterQuality.high,
       excludeFromSemantics: true,
     );
@@ -78,6 +88,7 @@ class PoseWearIconButton extends StatelessWidget {
     required this.onPressed,
     this.color,
     this.iconSize = 22,
+    this.heroTag,
     super.key,
   });
 
@@ -86,24 +97,30 @@ class PoseWearIconButton extends StatelessWidget {
   final VoidCallback onPressed;
   final Color? color;
   final double iconSize;
+  final String? heroTag;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: semanticLabel,
-    child: SizedBox(
-      width: 48,
-      height: 48,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onPressed,
-          child: Center(
-            child: PoseWearGlyph(asset, size: iconSize, color: color),
+  Widget build(BuildContext context) {
+    final glyph = PoseWearGlyph(asset, size: iconSize, color: color);
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: SizedBox(
+        width: 48,
+        height: 48,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onPressed,
+            child: Center(
+              child: heroTag == null
+                  ? glyph
+                  : Hero(tag: heroTag!, child: glyph),
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

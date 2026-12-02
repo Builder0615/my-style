@@ -60,99 +60,106 @@ class _TryOnResultContentState extends State<_TryOnResultContent> {
       }
 
       final references = _referencesFromController();
-      return ColoredBox(
-        color: context.tTheme.bgColorContainer,
-        child: Column(
-          children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 4, 14, 18),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(22),
-                  child: ColoredBox(
-                    color: context.tTheme.bgColorSecondaryContainer,
-                    child: Semantics(
-                      button: true,
-                      image: true,
-                      label: 'gallery_image_fullscreen'.tr,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => unawaited(
-                          PoseWearImageViewer.showMemory(
-                            context,
-                            images: [result.bytes],
-                            labels: ['studio_result'.tr],
-                          ),
-                        ),
-                        child: ExtendedImage.memory(
-                          key: const ValueKey('try-on-final-image'),
-                          result.bytes,
-                          width: double.infinity,
-                          height: double.infinity,
-                          fit: BoxFit.contain,
-                          cacheWidth:
-                              (MediaQuery.sizeOf(context).width *
-                                      MediaQuery.devicePixelRatioOf(context))
-                                  .round(),
-                          clearMemoryCacheWhenDispose: true,
-                        ),
+      return Column(
+        children: [
+          Expanded(
+            child: Padding(
+              key: const ValueKey('try-on-result-image-frame'),
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 18),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(22),
+                child: Semantics(
+                  button: true,
+                  image: true,
+                  label: 'gallery_image_fullscreen'.tr,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => unawaited(
+                      PoseWearImageViewer.showMemory(
+                        context,
+                        images: [result.bytes],
+                        labels: ['studio_result'.tr],
                       ),
+                    ),
+                    child: ExtendedImage.memory(
+                      key: const ValueKey('try-on-final-image'),
+                      result.bytes,
+                      width: double.infinity,
+                      height: double.infinity,
+                      fit: BoxFit.contain,
+                      cacheWidth:
+                          (MediaQuery.sizeOf(context).width *
+                                  MediaQuery.devicePixelRatioOf(context))
+                              .round(),
+                      clearMemoryCacheWhenDispose: true,
                     ),
                   ),
                 ),
               ),
             ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                0,
-                20,
-                12 + MediaQuery.viewPaddingOf(context).bottom,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TButton(
-                      size: TButtonSize.large,
-                      variant: TButtonVariant.outline,
-                      icon: PoseWearGlyph(
-                        Assets.icons.share,
-                        size: 22,
-                        color: context.tTheme.brandColor,
-                      ),
-                      onPressed: controller.isSharingResult.value
-                          ? null
-                          : () => _share(result),
-                      style: _actionButtonStyle(context),
-                      child: Text(
-                        controller.isSharingResult.value
-                            ? 'result_sharing'.tr
-                            : 'result_share'.tr,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: TButton(
-                      size: TButtonSize.large,
-                      variant: TButtonVariant.fill,
-                      icon: PoseWearGlyph(
-                        Assets.icons.download,
-                        size: 22,
-                        color: Colors.white,
-                      ),
-                      onPressed: controller.isExportingResult.value
-                          ? null
-                          : () => _showSavePanel(context, result, references),
-                      style: _actionButtonStyle(context),
-                      child: Text('result_save'.tr),
-                    ),
-                  ),
-                ],
-              ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              0,
+              20,
+              12 + MediaQuery.viewPaddingOf(context).bottom,
             ),
-          ],
-        ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TButton(
+                    key: const ValueKey('result-share-button'),
+                    size: TButtonSize.large,
+                    variant: TButtonVariant.fill,
+                    colorPreset: TButtonColorPreset.defaultTheme,
+                    onPressed: controller.isSharingResult.value
+                        ? null
+                        : () => _showExportPanel(
+                            context,
+                            intent: _ExportIntent.share,
+                            result: result,
+                            references: references,
+                          ),
+                    style: _actionButtonStyle(context),
+                    child: _ActionButtonLabel(
+                      asset: Assets.icons.share,
+                      color: Colors.white,
+                      label: controller.isSharingResult.value
+                          ? 'result_sharing'.tr
+                          : 'result_share'.tr,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: TButton(
+                    key: const ValueKey('result-save-button'),
+                    size: TButtonSize.large,
+                    variant: TButtonVariant.ghost,
+                    colorPreset: TButtonColorPreset.primary,
+                    onPressed: controller.isExportingResult.value
+                        ? null
+                        : () => _showExportPanel(
+                            context,
+                            intent: _ExportIntent.save,
+                            result: result,
+                            references: references,
+                          ),
+                    style: _actionButtonStyle(context),
+                    child: _ActionButtonLabel(
+                      asset: Assets.icons.download,
+                      color: controller.isExportingResult.value
+                          ? context.tTheme.textColorDisabled
+                          : context.tTheme.brandColor,
+                      label: 'result_save'.tr,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       );
     }),
   );
@@ -165,7 +172,6 @@ class _TryOnResultContentState extends State<_TryOnResultContent> {
   );
 
   List<_PosterReference> _referencesFromController() {
-    if (controller.isHistoryResult.value) return const [];
     return [
       if (controller.personPhoto.value case final photo?)
         _PosterReference(label: 'result_person'.tr, bytes: photo.bytes),
@@ -176,22 +182,12 @@ class _TryOnResultContentState extends State<_TryOnResultContent> {
     ];
   }
 
-  Future<void> _share(GenerationResult result) async {
-    try {
-      final shared = await controller.shareResult(result);
-      if (shared && mounted) {
-        TToast.showText('result_shared'.tr, context: context);
-      }
-    } catch (_) {
-      if (mounted) TToast.showText('result_share_error'.tr, context: context);
-    }
-  }
-
-  void _showSavePanel(
-    BuildContext context,
-    GenerationResult result,
-    List<_PosterReference> references,
-  ) {
+  void _showExportPanel(
+    BuildContext context, {
+    required _ExportIntent intent,
+    required GenerationResult result,
+    required List<_PosterReference> references,
+  }) {
     final screenHeight = MediaQuery.sizeOf(context).height;
     late final TPopupHandle popup;
     popup = TPopup.show(
@@ -203,12 +199,16 @@ class _TryOnResultContentState extends State<_TryOnResultContent> {
         overlay: const TPopupOverlayConfig(showOverlay: true),
         useSafeArea: false,
         destroyOnClose: true,
-        child: _SaveFormatPanel(
+        child: _ExportFormatPanel(
+          intent: intent,
           result: result,
           references: references,
-          isExporting: controller.isExportingResult,
+          isBusy: intent == _ExportIntent.save
+              ? controller.isExportingResult
+              : controller.isSharingResult,
           onClose: () => popup.close(),
-          onConfirm: (format) => _confirmSave(
+          onConfirm: (format) => _confirmExport(
+            intent: intent,
             result: result,
             references: references,
             format: format,
@@ -219,23 +219,38 @@ class _TryOnResultContentState extends State<_TryOnResultContent> {
     );
   }
 
-  Future<void> _confirmSave({
+  Future<void> _confirmExport({
+    required _ExportIntent intent,
     required GenerationResult result,
     required List<_PosterReference> references,
-    required _SaveFormat format,
+    required _ExportFormat format,
     required VoidCallback close,
   }) async {
     try {
       final image = switch (format) {
-        _SaveFormat.image => result,
-        _SaveFormat.poster => await _composePoster(result, references),
+        _ExportFormat.image => result,
+        _ExportFormat.poster => await _composePoster(result, references),
       };
-      await controller.saveResult(image);
+      final succeeded = switch (intent) {
+        _ExportIntent.share => await controller.shareResult(image),
+        _ExportIntent.save =>
+          await controller.saveResult(image).then((_) => true),
+      };
       if (!mounted) return;
       close();
-      TToast.showText('result_saved'.tr, context: context);
+      if (intent == _ExportIntent.share && !succeeded) return;
+      TToast.showText(
+        intent == _ExportIntent.share ? 'result_shared'.tr : 'result_saved'.tr,
+        context: context,
+      );
     } catch (_) {
-      if (mounted) TToast.showText('result_save_error'.tr, context: context);
+      if (!mounted) return;
+      TToast.showText(
+        intent == _ExportIntent.share
+            ? 'result_share_error'.tr
+            : 'result_save_error'.tr,
+        context: context,
+      );
     }
   }
 
@@ -263,29 +278,33 @@ class _TryOnResultContentState extends State<_TryOnResultContent> {
   }
 }
 
-enum _SaveFormat { image, poster }
+enum _ExportIntent { share, save }
 
-class _SaveFormatPanel extends StatefulWidget {
-  const _SaveFormatPanel({
+enum _ExportFormat { image, poster }
+
+class _ExportFormatPanel extends StatefulWidget {
+  const _ExportFormatPanel({
+    required this.intent,
     required this.result,
     required this.references,
-    required this.isExporting,
+    required this.isBusy,
     required this.onClose,
     required this.onConfirm,
   });
 
+  final _ExportIntent intent;
   final GenerationResult result;
   final List<_PosterReference> references;
-  final RxBool isExporting;
+  final RxBool isBusy;
   final VoidCallback onClose;
-  final Future<void> Function(_SaveFormat format) onConfirm;
+  final Future<void> Function(_ExportFormat format) onConfirm;
 
   @override
-  State<_SaveFormatPanel> createState() => _SaveFormatPanelState();
+  State<_ExportFormatPanel> createState() => _ExportFormatPanelState();
 }
 
-class _SaveFormatPanelState extends State<_SaveFormatPanel> {
-  var _selected = _SaveFormat.image;
+class _ExportFormatPanelState extends State<_ExportFormatPanel> {
+  var _selected = _ExportFormat.image;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -313,7 +332,9 @@ class _SaveFormatPanelState extends State<_SaveFormatPanel> {
           children: [
             Expanded(
               child: Text(
-                'result_save_format'.tr,
+                widget.intent == _ExportIntent.share
+                    ? 'result_share_format'.tr
+                    : 'result_save_format'.tr,
                 style: Theme.of(context).textTheme.titleLarge
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
@@ -326,29 +347,41 @@ class _SaveFormatPanelState extends State<_SaveFormatPanel> {
             ),
           ],
         ),
+        if (widget.intent == _ExportIntent.save) ...[
+          const SizedBox(height: 5),
+          Text(
+            'result_save_no_history_hint'.tr,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: context.tTheme.textColorSecondary),
+          ),
+        ],
         const SizedBox(height: 12),
         Expanded(
           child: Row(
             children: [
               Expanded(
                 child: _SaveFormatCard(
-                  previewKey: 'save-format-image-preview',
-                  label: 'result_save_image'.tr,
+                  previewKey: '${widget.intent.name}-format-image-preview',
+                  label: widget.intent == _ExportIntent.share
+                      ? 'result_share_image'.tr
+                      : 'result_save_image'.tr,
                   imageBytes: widget.result.bytes,
                   references: const [],
-                  selected: _selected == _SaveFormat.image,
-                  onTap: () => setState(() => _selected = _SaveFormat.image),
+                  selected: _selected == _ExportFormat.image,
+                  onTap: () => setState(() => _selected = _ExportFormat.image),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: _SaveFormatCard(
-                  previewKey: 'save-format-poster-preview',
-                  label: 'result_save_poster'.tr,
+                  previewKey: '${widget.intent.name}-format-poster-preview',
+                  label: widget.intent == _ExportIntent.share
+                      ? 'result_share_poster'.tr
+                      : 'result_save_poster'.tr,
                   imageBytes: widget.result.bytes,
                   references: widget.references,
-                  selected: _selected == _SaveFormat.poster,
-                  onTap: () => setState(() => _selected = _SaveFormat.poster),
+                  selected: _selected == _ExportFormat.poster,
+                  onTap: () => setState(() => _selected = _ExportFormat.poster),
                 ),
               ),
             ],
@@ -356,27 +389,54 @@ class _SaveFormatPanelState extends State<_SaveFormatPanel> {
         ),
         const SizedBox(height: 14),
         Obx(() {
-          final isExporting = widget.isExporting.value;
+          final isBusy = widget.isBusy.value;
           return TButton(
             size: TButtonSize.large,
             variant: TButtonVariant.fill,
-            onPressed: isExporting ? null : () => widget.onConfirm(_selected),
+            onPressed: isBusy ? null : () => widget.onConfirm(_selected),
             style: ButtonStyle(
               minimumSize: const WidgetStatePropertyAll(Size.fromHeight(56)),
               shape: WidgetStatePropertyAll(
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               ),
             ),
-            child: isExporting
-                ? Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [Text('result_saving'.tr)],
-                  )
-                : Text('result_confirm_save'.tr),
+            child: Text(switch ((widget.intent, isBusy)) {
+              (_ExportIntent.share, true) => 'result_sharing'.tr,
+              (_ExportIntent.share, false) => 'result_confirm_share'.tr,
+              (_ExportIntent.save, true) => 'result_saving'.tr,
+              (_ExportIntent.save, false) => 'result_confirm_save'.tr,
+            }),
           );
         }),
       ],
     ),
+  );
+}
+
+class _ActionButtonLabel extends StatelessWidget {
+  const _ActionButtonLabel({
+    required this.asset,
+    required this.color,
+    required this.label,
+  });
+
+  final AssetGenImage asset;
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.center,
+    children: [
+      SizedBox(
+        width: 22,
+        height: 22,
+        child: Center(child: PoseWearGlyph(asset, size: 20, color: color)),
+      ),
+      const SizedBox(width: 8),
+      Text(label),
+    ],
   );
 }
 

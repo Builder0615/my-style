@@ -29,7 +29,7 @@ class _GalleryDetailPageState extends State<GalleryDetailPage> {
     super.initState();
     _controller = Get.find<GalleryController>();
     final asset = _controller.assetById(widget.assetId);
-    if (asset != null && asset.angles.length > 1) {
+    if (asset != null && _controller.anglesFor(asset).length > 1) {
       _swiperController = TSwiperController(
         initialIndex: _controller.selectedAngleIndexFor(asset),
       );
@@ -76,19 +76,10 @@ class _GalleryDetailPageState extends State<GalleryDetailPage> {
               children: [
                 Obx(() => _buildCarousel(context, asset)),
                 const SizedBox(height: 20),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        asset.title,
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    _FavoriteButton(asset: asset, controller: _controller),
-                  ],
+                Text(
+                  asset.title,
+                  style: Theme.of(context).textTheme.headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 10),
                 Wrap(
@@ -229,14 +220,15 @@ class _GalleryDetailPageState extends State<GalleryDetailPage> {
   }
 
   Widget _buildCarousel(BuildContext context, CatalogAsset asset) {
-    final hasAngles = asset.angles.length > 1;
-    final itemCount = hasAngles ? asset.angles.length : 1;
+    final angles = _controller.anglesFor(asset);
+    final hasAngles = angles.length > 1;
+    final itemCount = hasAngles ? angles.length : 1;
     final selectedIndex = hasAngles
         ? _controller.selectedAngleIndexFor(asset)
         : 0;
 
     Widget page(int index) {
-      final angle = hasAngles ? asset.angles[index] : null;
+      final angle = hasAngles ? angles[index] : null;
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2),
         child: CatalogRemoteImage(
@@ -379,6 +371,8 @@ class _GalleryDetailPageState extends State<GalleryDetailPage> {
     CatalogAsset asset,
     int selectedIndex,
   ) {
+    final angles = _controller.anglesFor(asset);
+
     Widget button(int index) => TButton(
       size: TButtonSize.large,
       shape: TButtonShape.round,
@@ -394,16 +388,16 @@ class _GalleryDetailPageState extends State<GalleryDetailPage> {
         if (swiper != null) unawaited(swiper.animateTo(index));
       },
       child: Text(
-        asset.angles[index].title,
+        angles[index].title,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
     );
 
-    if (asset.angles.length <= 3) {
+    if (angles.length <= 3) {
       return Row(
         children: [
-          for (var index = 0; index < asset.angles.length; index++) ...[
+          for (var index = 0; index < angles.length; index++) ...[
             if (index > 0) const SizedBox(width: 8),
             Expanded(child: button(index)),
           ],
@@ -417,7 +411,7 @@ class _GalleryDetailPageState extends State<GalleryDetailPage> {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            for (var index = 0; index < asset.angles.length; index++) ...[
+            for (var index = 0; index < angles.length; index++) ...[
               if (index > 0) const SizedBox(width: 8),
               SizedBox(width: 104, child: button(index)),
             ],
@@ -429,7 +423,9 @@ class _GalleryDetailPageState extends State<GalleryDetailPage> {
 
   Future<void> _moveCarousel(CatalogAsset asset, int delta) async {
     final current = _controller.selectedAngleIndexFor(asset);
-    final next = (current + delta).clamp(0, asset.angles.length - 1).toInt();
+    final next = (current + delta)
+        .clamp(0, _controller.anglesFor(asset).length - 1)
+        .toInt();
     if (next == current) return;
     _controller.selectAngle(asset.id, next);
     await _swiperController?.animateTo(next);
@@ -441,43 +437,6 @@ class _GalleryDetailPageState extends State<GalleryDetailPage> {
     GalleryCategory.portrait => 'detail_title_portrait'.tr,
     _ => 'detail_title_pose'.tr,
   };
-}
-
-class _FavoriteButton extends StatelessWidget {
-  const _FavoriteButton({required this.asset, required this.controller});
-
-  final CatalogAsset asset;
-  final GalleryController controller;
-
-  @override
-  Widget build(BuildContext context) => Obx(() {
-    final saved = controller.isFavorite(asset);
-    return Semantics(
-      button: true,
-      selected: saved,
-      label: saved ? 'gallery_remove_favorite'.tr : 'gallery_add_favorite'.tr,
-      child: TButton(
-        size: TButtonSize.large,
-        shape: TButtonShape.rectangle,
-        variant: TButtonVariant.fill,
-        colorPreset: TButtonColorPreset.light,
-        icon: PoseWearGlyph(
-          saved ? Assets.icons.favoriteFilled : Assets.icons.favoriteEmpty,
-          size: 24,
-          color: saved
-              ? context.tTheme.brandColor
-              : context.tTheme.textColorPrimary,
-        ),
-        style: ButtonStyle(
-          minimumSize: const WidgetStatePropertyAll(Size(52, 52)),
-          shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          ),
-        ),
-        onPressed: () => controller.toggleFavorite(asset),
-      ),
-    );
-  });
 }
 
 class _CarouselArrow extends StatelessWidget {

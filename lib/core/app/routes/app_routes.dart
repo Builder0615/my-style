@@ -1,5 +1,6 @@
 abstract final class AppRoutes {
   static const home = '/home';
+  static const settingsAi = '/settings/ai';
   static const studio = '/studio';
   static const studioResult = '/studio/result';
   static const gallerySearch = '/gallery/search';

@@ -943,7 +943,7 @@ as List<String>,
 /// @nodoc
 mixin _$ProviderModelArchitectureDto {
 
-@JsonKey(name: 'output_modalities') List<String> get outputModalities;
+@JsonKey(name: 'input_modalities') List<String> get inputModalities;@JsonKey(name: 'output_modalities') List<String> get outputModalities;
 /// Create a copy of ProviderModelArchitectureDto
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -957,20 +957,20 @@ $ProviderModelArchitectureDtoCopyWith<ProviderModelArchitectureDto> get copyWith
 @override
 bool operator ==(Object other) {
   final _this = this as ProviderModelArchitectureDto;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProviderModelArchitectureDto&&const DeepCollectionEquality().equals(other.outputModalities, _this.outputModalities));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProviderModelArchitectureDto&&const DeepCollectionEquality().equals(other.inputModalities, _this.inputModalities)&&const DeepCollectionEquality().equals(other.outputModalities, _this.outputModalities));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as ProviderModelArchitectureDto;
-  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.outputModalities));
+  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.inputModalities),const DeepCollectionEquality().hash(_this.outputModalities));
 }
 
 @override
 String toString() {
   final _this = this as ProviderModelArchitectureDto;
-  return 'ProviderModelArchitectureDto(outputModalities: ${_this.outputModalities})';
+  return 'ProviderModelArchitectureDto(inputModalities: ${_this.inputModalities}, outputModalities: ${_this.outputModalities})';
 }
 
 
@@ -981,7 +981,7 @@ abstract mixin class $ProviderModelArchitectureDtoCopyWith<$Res>  {
   factory $ProviderModelArchitectureDtoCopyWith(ProviderModelArchitectureDto value, $Res Function(ProviderModelArchitectureDto) _then) = _$ProviderModelArchitectureDtoCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'output_modalities') List<String> outputModalities
+@JsonKey(name: 'input_modalities') List<String> inputModalities,@JsonKey(name: 'output_modalities') List<String> outputModalities
 });
 
 
@@ -998,9 +998,10 @@ class _$ProviderModelArchitectureDtoCopyWithImpl<$Res>
 
 /// Create a copy of ProviderModelArchitectureDto
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? outputModalities = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? inputModalities = null,Object? outputModalities = null,}) {
   return _then(ProviderModelArchitectureDto(
-outputModalities: null == outputModalities ? _self.outputModalities : outputModalities // ignore: cast_nullable_to_non_nullable
+inputModalities: null == inputModalities ? _self.inputModalities : inputModalities // ignore: cast_nullable_to_non_nullable
+as List<String>,outputModalities: null == outputModalities ? _self.outputModalities : outputModalities // ignore: cast_nullable_to_non_nullable
 as List<String>,
   ));
 }
@@ -1086,10 +1087,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'output_modalities')  List<String> outputModalities)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'input_modalities')  List<String> inputModalities, @JsonKey(name: 'output_modalities')  List<String> outputModalities)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ProviderModelArchitectureDto() when $default != null:
-return $default(_that.outputModalities);case _:
+return $default(_that.inputModalities,_that.outputModalities);case _:
   return orElse();
 
 }
@@ -1107,10 +1108,10 @@ return $default(_that.outputModalities);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'output_modalities')  List<String> outputModalities)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'input_modalities')  List<String> inputModalities, @JsonKey(name: 'output_modalities')  List<String> outputModalities)  $default,) {final _that = this;
 switch (_that) {
 case _ProviderModelArchitectureDto():
-return $default(_that.outputModalities);case _:
+return $default(_that.inputModalities,_that.outputModalities);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1127,10 +1128,10 @@ return $default(_that.outputModalities);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'output_modalities')  List<String> outputModalities)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'input_modalities')  List<String> inputModalities, @JsonKey(name: 'output_modalities')  List<String> outputModalities)?  $default,) {final _that = this;
 switch (_that) {
 case _ProviderModelArchitectureDto() when $default != null:
-return $default(_that.outputModalities);case _:
+return $default(_that.inputModalities,_that.outputModalities);case _:
   return null;
 
 }
@@ -1142,8 +1143,15 @@ return $default(_that.outputModalities);case _:
 @JsonSerializable()
 
 class _ProviderModelArchitectureDto implements ProviderModelArchitectureDto {
-  const _ProviderModelArchitectureDto({@JsonKey(name: 'output_modalities')  List<String> outputModalities = const <String>[]}): _outputModalities = outputModalities;
+  const _ProviderModelArchitectureDto({@JsonKey(name: 'input_modalities')  List<String> inputModalities = const <String>[], @JsonKey(name: 'output_modalities')  List<String> outputModalities = const <String>[]}): _inputModalities = inputModalities,_outputModalities = outputModalities;
   factory _ProviderModelArchitectureDto.fromJson(Map<String, dynamic> json) => _$ProviderModelArchitectureDtoFromJson(json);
+
+ final  List<String> _inputModalities;
+@override@JsonKey(name: 'input_modalities') List<String> get inputModalities {
+  if (_inputModalities is EqualUnmodifiableListView) return _inputModalities;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_inputModalities);
+}
 
  final  List<String> _outputModalities;
 @override@JsonKey(name: 'output_modalities') List<String> get outputModalities {
@@ -1166,18 +1174,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProviderModelArchitectureDto&&const DeepCollectionEquality().equals(other.outputModalities, _outputModalities));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProviderModelArchitectureDto&&const DeepCollectionEquality().equals(other.inputModalities, _inputModalities)&&const DeepCollectionEquality().equals(other.outputModalities, _outputModalities));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_outputModalities));
+    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_inputModalities),const DeepCollectionEquality().hash(_outputModalities));
 }
 
 @override
 String toString() {
-    return 'ProviderModelArchitectureDto(outputModalities: $outputModalities)';
+    return 'ProviderModelArchitectureDto(inputModalities: $inputModalities, outputModalities: $outputModalities)';
 }
 
 
@@ -1188,7 +1196,7 @@ abstract mixin class _$ProviderModelArchitectureDtoCopyWith<$Res> implements $Pr
   factory _$ProviderModelArchitectureDtoCopyWith(_ProviderModelArchitectureDto value, $Res Function(_ProviderModelArchitectureDto) _then) = __$ProviderModelArchitectureDtoCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'output_modalities') List<String> outputModalities
+@JsonKey(name: 'input_modalities') List<String> inputModalities,@JsonKey(name: 'output_modalities') List<String> outputModalities
 });
 
 
@@ -1205,9 +1213,10 @@ class __$ProviderModelArchitectureDtoCopyWithImpl<$Res>
 
 /// Create a copy of ProviderModelArchitectureDto
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? outputModalities = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? inputModalities = null,Object? outputModalities = null,}) {
   return _then(_ProviderModelArchitectureDto(
-outputModalities: null == outputModalities ? _self._outputModalities : outputModalities // ignore: cast_nullable_to_non_nullable
+inputModalities: null == inputModalities ? _self._inputModalities : inputModalities // ignore: cast_nullable_to_non_nullable
+as List<String>,outputModalities: null == outputModalities ? _self._outputModalities : outputModalities // ignore: cast_nullable_to_non_nullable
 as List<String>,
   ));
 }

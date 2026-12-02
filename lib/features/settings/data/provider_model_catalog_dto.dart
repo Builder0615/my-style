@@ -52,6 +52,9 @@ abstract class ProviderModelModalitiesDto with _$ProviderModelModalitiesDto {
 abstract class ProviderModelArchitectureDto
     with _$ProviderModelArchitectureDto {
   const factory ProviderModelArchitectureDto({
+    @JsonKey(name: 'input_modalities')
+    @Default(<String>[])
+    List<String> inputModalities,
     @JsonKey(name: 'output_modalities')
     @Default(<String>[])
     List<String> outputModalities,

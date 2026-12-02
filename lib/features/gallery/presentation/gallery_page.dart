@@ -10,7 +10,7 @@ import '../../../core/design_system/image_generation_placeholder.dart';
 import '../../../core/design_system/motion_tokens.dart';
 import '../../../core/design_system/posewear_image_viewer.dart';
 import '../../../core/design_system/posewear_icons.dart';
-import '../../home/controllers/home_controller.dart';
+import '../../studio/domain/generation_types.dart';
 import '../controllers/gallery_controller.dart';
 import '../domain/catalog_asset.dart';
 import 'catalog_image_preview.dart';
@@ -26,6 +26,7 @@ class GalleryPage extends GetView<GalleryController> {
     return Padding(
       padding: EdgeInsets.fromLTRB(16, topInset + 6, 16, 92 + bottomInset),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildHeader(context),
           const SizedBox(height: 8),
@@ -37,42 +38,47 @@ class GalleryPage extends GetView<GalleryController> {
 
   Widget _buildHeader(BuildContext context) => SizedBox(
     height: 48,
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            'gallery_title'.tr,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.headlineSmall
-                ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Semantics(
-          button: true,
-          label: 'my_favorites'.tr,
-          child: TButton(
-            size: TButtonSize.large,
-            shape: TButtonShape.circle,
-            variant: TButtonVariant.fill,
-            colorPreset: TButtonColorPreset.light,
-            icon: PoseWearGlyph(
-              Assets.icons.bookmark,
-              color: context.tTheme.brandColor,
-            ),
-            onPressed: () => Get.find<HomeController>().openMyDestination(
-              MyDestination.favorites,
-            ),
-          ),
-        ),
-      ],
+    child: Text(
+      'gallery_title'.tr,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.headlineSmall
+          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3),
     ),
   );
 
   Widget _buildContent(BuildContext context) {
     final result = controller.inspirationResult.value;
+    final lookResults = controller.inspirationResults.toList();
     final references = controller.inspirationReferences.toList();
+    if (lookResults.isNotEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _InspirationCarousel(
+              key: ValueKey(controller.inspirationSetVersion.value),
+              controller: controller,
+              results: lookResults,
+              progresses: controller.inspirationProgresses.toList(),
+              errors: controller.inspirationErrors.toList(),
+            ),
+          ),
+          if (references.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            _ReferenceSection(references: references),
+            const SizedBox(height: 18),
+          ] else
+            const SizedBox(height: 18),
+          _LookActions(
+            onTryOn: controller.useInspirationInStudio,
+            onRegenerate: controller.openInspiration,
+            tryOnEnabled: result != null,
+            regenerateEnabled: !controller.isInspirationLoading.value,
+          ),
+        ],
+      );
+    }
     if (controller.isInspirationLoading.value) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -83,7 +89,12 @@ class GalleryPage extends GetView<GalleryController> {
               references: references,
             ),
           ),
-          _LookActions(onTryOn: () {}, onRegenerate: () {}, disabled: true),
+          _LookActions(
+            onTryOn: () {},
+            onRegenerate: () {},
+            tryOnEnabled: false,
+            regenerateEnabled: false,
+          ),
         ],
       );
     }
@@ -106,55 +117,231 @@ class GalleryPage extends GetView<GalleryController> {
         onRetry: controller.openInspiration,
       );
     }
+    return _ErrorState(
+      message: 'inspiration_empty'.tr,
+      onRetry: controller.openInspiration,
+    );
+  }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  void _openProviderSettings() {
+    Get.toNamed<void>(AppRoutes.settingsAi);
+  }
+}
+
+class _InspirationCarousel extends StatefulWidget {
+  const _InspirationCarousel({
+    required this.controller,
+    required this.results,
+    required this.progresses,
+    required this.errors,
+    super.key,
+  });
+
+  final GalleryController controller;
+  final List<GenerationResult?> results;
+  final List<double> progresses;
+  final List<String> errors;
+
+  @override
+  State<_InspirationCarousel> createState() => _InspirationCarouselState();
+}
+
+class _InspirationCarouselState extends State<_InspirationCarousel> {
+  late final PageController _pageController;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageController = PageController(
+      initialPage: widget.controller.inspirationIndex.value,
+    );
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final currentIndex = widget.controller.inspirationIndex.value;
+    return Stack(
+      fit: StackFit.expand,
       children: [
-        Expanded(
-          child: PageView.builder(
-            key: ValueKey(controller.inspirationSetVersion.value),
-            itemCount: controller.inspirationResults.length,
-            onPageChanged: controller.showInspiration,
-            itemBuilder: (context, index) => _GeneratedLookCard(
-              key: ValueKey('inspiration-result-$index'),
-              imageBytes: controller.inspirationResults[index].bytes,
-              onTap: () => unawaited(
-                PoseWearImageViewer.showMemory(
-                  context,
-                  images: [controller.inspirationResults[index].bytes],
-                  labels: ['inspiration_complete_look'.tr],
+        PageView.builder(
+          controller: _pageController,
+          itemCount: widget.results.length,
+          onPageChanged: widget.controller.showInspiration,
+          itemBuilder: (context, index) {
+            final image = widget.results[index];
+            if (image != null) {
+              return _GeneratedLookCard(
+                key: ValueKey('inspiration-result-$index'),
+                imageBytes: image.bytes,
+                onTap: () => unawaited(
+                  PoseWearImageViewer.showMemory(
+                    context,
+                    images: [image.bytes],
+                    labels: ['inspiration_complete_look'.tr],
+                  ),
+                ),
+              );
+            }
+            final error = widget.errors[index];
+            if (error.isNotEmpty) {
+              return _ErrorState(
+                message: error,
+                onRetry: widget.controller.openInspiration,
+              );
+            }
+            return ImageGenerationPlaceholder(
+              key: ValueKey('gallery-generation-placeholder-$index'),
+              progress: widget.progresses[index],
+              semanticsLabel: 'image_generation_progress'.tr,
+              borderRadius: 24,
+            );
+          },
+        ),
+        if (widget.results.length > 1) ...[
+          PositionedDirectional(
+            start: 10,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: _CarouselArrowButton(
+                buttonKey: const ValueKey('inspiration-previous'),
+                asset: Assets.icons.carouselPrevious,
+                semanticLabel: 'inspiration_previous'.tr,
+                enabled: currentIndex > 0,
+                onPressed: _previous,
+              ),
+            ),
+          ),
+          PositionedDirectional(
+            end: 10,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: _CarouselArrowButton(
+                buttonKey: const ValueKey('inspiration-next'),
+                asset: Assets.icons.carouselNext,
+                semanticLabel: 'inspiration_next'.tr,
+                enabled: currentIndex < widget.results.length - 1,
+                onPressed: _next,
+              ),
+            ),
+          ),
+        ],
+        PositionedDirectional(
+          start: 0,
+          end: 0,
+          bottom: 12,
+          child: IgnorePointer(
+            child: Center(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .9),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  child: Text(
+                    '${currentIndex + 1} / ${widget.results.length}',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: context.tTheme.textColorSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
         ),
-        if (controller.inspirationResults.length > 1) ...[
-          const SizedBox(height: 8),
-          Center(
-            child: Text(
-              '${controller.inspirationIndex.value + 1} / ${controller.inspirationResults.length}',
-              style: Theme.of(context).textTheme.labelMedium
-                  ?.copyWith(color: context.tTheme.textColorSecondary),
-            ),
-          ),
-        ],
-        if (references.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          _ReferenceSection(references: references),
-          const SizedBox(height: 10),
-        ] else
-          const SizedBox(height: 12),
-        _LookActions(
-          onTryOn: controller.useInspirationInStudio,
-          onRegenerate: controller.openInspiration,
-        ),
       ],
     );
   }
 
-  void _openProviderSettings() {
-    Get.find<HomeController>().openMyDestination(MyDestination.settings);
+  void _previous() {
+    final target = widget.controller.inspirationIndex.value - 1;
+    if (target < 0) return;
+    _moveTo(target);
   }
+
+  void _next() {
+    final target = widget.controller.inspirationIndex.value + 1;
+    if (target >= widget.results.length) return;
+    _moveTo(target);
+  }
+
+  void _moveTo(int page) {
+    if (MotionTokens.shouldReduce(context)) {
+      _pageController.jumpToPage(page);
+      return;
+    }
+    unawaited(
+      _pageController.animateToPage(
+        page,
+        duration: MotionTokens.routeEnterDuration,
+        curve: MotionTokens.routeCurve,
+      ),
+    );
+  }
+}
+
+class _CarouselArrowButton extends StatelessWidget {
+  const _CarouselArrowButton({
+    required this.buttonKey,
+    required this.asset,
+    required this.semanticLabel,
+    required this.enabled,
+    required this.onPressed,
+  });
+
+  final Key buttonKey;
+  final AssetGenImage asset;
+  final String semanticLabel;
+  final bool enabled;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    enabled: enabled,
+    label: semanticLabel,
+    child: SizedBox(
+      width: 44,
+      height: 44,
+      child: TButton(
+        key: buttonKey,
+        size: TButtonSize.medium,
+        variant: TButtonVariant.fill,
+        shape: TButtonShape.circle,
+        onPressed: enabled ? onPressed : null,
+        style: ButtonStyle(
+          padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+          minimumSize: const WidgetStatePropertyAll(Size.square(44)),
+          fixedSize: const WidgetStatePropertyAll(Size.square(44)),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          backgroundColor: WidgetStatePropertyAll(
+            Colors.black.withValues(alpha: enabled ? 0.38 : 0.18),
+          ),
+          overlayColor: WidgetStatePropertyAll(
+            Colors.white.withValues(alpha: 0.12),
+          ),
+          shape: const WidgetStatePropertyAll(CircleBorder()),
+        ),
+        child: PoseWearGlyph(
+          asset,
+          size: 22,
+          color: Colors.white.withValues(alpha: enabled ? 1 : 0.5),
+        ),
+      ),
+    ),
+  );
 }
 
 class _GeneratedLookCard extends StatelessWidget {
@@ -177,108 +364,38 @@ class _GeneratedLookCard extends StatelessWidget {
       onTap: onTap,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ExtendedImage.memory(
-              imageBytes,
-              fit: BoxFit.contain,
-              cacheWidth:
-                  (MediaQuery.sizeOf(context).width *
-                          MediaQuery.devicePixelRatioOf(context))
-                      .round(),
-              filterQuality: FilterQuality.medium,
-              loadStateChanged: (state) {
-                if (state.extendedImageLoadState == LoadState.loading) {
-                  return _DecodedImageSkeleton(
-                    onReduceMotion: MotionTokens.shouldReduce(context),
-                  );
-                }
-                if (state.extendedImageLoadState == LoadState.failed) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        'gallery_image_error'.tr,
-                        textAlign: TextAlign.center,
-                      ),
+        child: ColoredBox(
+          key: const ValueKey('inspiration-transparent-canvas'),
+          color: Colors.transparent,
+          child: ExtendedImage.memory(
+            imageBytes,
+            fit: BoxFit.contain,
+            cacheWidth:
+                (MediaQuery.sizeOf(context).width *
+                        MediaQuery.devicePixelRatioOf(context))
+                    .round(),
+            filterQuality: FilterQuality.medium,
+            loadStateChanged: (state) {
+              if (state.extendedImageLoadState == LoadState.loading) {
+                return _DecodedImageSkeleton(
+                  onReduceMotion: MotionTokens.shouldReduce(context),
+                );
+              }
+              if (state.extendedImageLoadState == LoadState.failed) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'gallery_image_error'.tr,
+                      textAlign: TextAlign.center,
                     ),
-                  );
-                }
-                return null;
-              },
-            ),
-            const IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0x33000000),
-                      Colors.transparent,
-                      Color(0x88000000),
-                    ],
-                    stops: [0, 0.38, 1],
                   ),
-                ),
-              ),
-            ),
-            PositionedDirectional(
-              top: 14,
-              start: 14,
-              child: IgnorePointer(
-                child: _ImageBadge(label: 'inspiration_ai_badge'.tr),
-              ),
-            ),
-            PositionedDirectional(
-              start: 18,
-              end: 18,
-              bottom: 18,
-              child: IgnorePointer(
-                child: Text(
-                  'inspiration_complete_look'.tr,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                    shadows: const [
-                      Shadow(color: Color(0x77000000), blurRadius: 8),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _ImageBadge extends StatelessWidget {
-  const _ImageBadge({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: Colors.black.withValues(alpha: 0.48),
-      borderRadius: BorderRadius.circular(18),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          PoseWearGlyph(Assets.icons.sparkle, size: 15, color: Colors.white),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium
-                ?.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
+                );
+              }
+              return null;
+            },
           ),
-        ],
+        ),
       ),
     ),
   );
@@ -340,7 +457,6 @@ class _ReferenceSection extends GetView<GalleryController> {
   );
 
   void _openReference(CatalogAsset asset) {
-    controller.recordViewed(asset);
     Get.toNamed<void>(AppRoutes.catalogDetail, arguments: asset.id);
   }
 }
@@ -368,7 +484,8 @@ class _ReferenceCard extends StatelessWidget {
         child: Row(
           children: [
             CatalogRemoteImage(
-              url: asset.thumbnailUrl,
+              url: Get.find<GalleryController>().thumbnailUrlFor(asset),
+              fallbackUrl: Get.find<GalleryController>().imageUrlFor(asset),
               width: 64,
               height: 82,
               fit: BoxFit.contain,
@@ -413,12 +530,14 @@ class _LookActions extends StatelessWidget {
   const _LookActions({
     required this.onTryOn,
     required this.onRegenerate,
-    this.disabled = false,
+    required this.tryOnEnabled,
+    required this.regenerateEnabled,
   });
 
   final VoidCallback onTryOn;
   final VoidCallback onRegenerate;
-  final bool disabled;
+  final bool tryOnEnabled;
+  final bool regenerateEnabled;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -431,13 +550,14 @@ class _LookActions extends StatelessWidget {
           shape: TButtonShape.round,
           variant: TButtonVariant.fill,
           colorPreset: TButtonColorPreset.primary,
-          icon: PoseWearGlyph(
-            Assets.icons.garment,
-            size: 19,
-            color: Colors.white,
+          onPressed: tryOnEnabled ? onTryOn : null,
+          child: _LookActionLabel(
+            asset: Assets.icons.inspirationTryOn,
+            color: tryOnEnabled
+                ? Colors.white
+                : context.tTheme.textColorDisabled,
+            label: 'inspiration_try_on'.tr,
           ),
-          onPressed: disabled ? null : onTryOn,
-          child: Text('inspiration_try_on'.tr),
         ),
       ),
       const SizedBox(height: 7),
@@ -449,15 +569,43 @@ class _LookActions extends StatelessWidget {
           shape: TButtonShape.round,
           variant: TButtonVariant.outline,
           colorPreset: TButtonColorPreset.defaultTheme,
-          icon: PoseWearGlyph(
-            Assets.icons.sparkle,
-            size: 18,
-            color: context.tTheme.brandColor,
+          onPressed: regenerateEnabled ? onRegenerate : null,
+          child: _LookActionLabel(
+            asset: Assets.icons.inspirationRegenerate,
+            color: regenerateEnabled
+                ? context.tTheme.brandColor
+                : context.tTheme.textColorDisabled,
+            label: 'inspiration_regenerate'.tr,
           ),
-          onPressed: disabled ? null : onRegenerate,
-          child: Text('inspiration_regenerate'.tr),
         ),
       ),
+    ],
+  );
+}
+
+class _LookActionLabel extends StatelessWidget {
+  const _LookActionLabel({
+    required this.asset,
+    required this.color,
+    required this.label,
+  });
+
+  final AssetGenImage asset;
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.center,
+    children: [
+      SizedBox(
+        width: 22,
+        height: 22,
+        child: Center(child: PoseWearGlyph(asset, size: 20, color: color)),
+      ),
+      const SizedBox(width: 8),
+      Text(label),
     ],
   );
 }
@@ -496,6 +644,7 @@ class _InspirationLoadingContent extends StatelessWidget {
       ),
       const SizedBox(height: 10),
       _ReferenceSection(references: references, enabled: false),
+      const SizedBox(height: 18),
     ],
   );
 }

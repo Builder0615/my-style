@@ -78,7 +78,8 @@ class _MaterialLibraryPageState extends State<MaterialLibraryPage>
           child: _buildHeader(context),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          key: const ValueKey('library-category-controls'),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
           child: _buildTabRow(context),
         ),
         Expanded(
@@ -113,31 +114,32 @@ class _MaterialLibraryPageState extends State<MaterialLibraryPage>
       ),
       HeroMode(
         enabled: !MotionTokens.shouldReduce(context),
-        child: Hero(
-          tag: GallerySearchPage.heroTag,
-          child: Material(
-            color: context.tTheme.bgColorSecondaryContainer,
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: SizedBox.square(
-              dimension: 48,
-              child: Tooltip(
-                message: 'gallery_search_action'.tr,
-                child: Semantics(
-                  button: true,
-                  label: 'gallery_search_action'.tr,
-                  child: TButton(
-                    size: TButtonSize.large,
-                    shape: TButtonShape.circle,
-                    variant: TButtonVariant.outline,
-                    colorPreset: TButtonColorPreset.defaultTheme,
-                    icon: PoseWearGlyph(
+        child: Material(
+          color: context.tTheme.bgColorSecondaryContainer,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: SizedBox.square(
+            dimension: 48,
+            child: Tooltip(
+              message: 'gallery_search_action'.tr,
+              child: Semantics(
+                button: true,
+                label: 'gallery_search_action'.tr,
+                child: TButton(
+                  size: TButtonSize.large,
+                  shape: TButtonShape.circle,
+                  variant: TButtonVariant.outline,
+                  colorPreset: TButtonColorPreset.defaultTheme,
+                  icon: Hero(
+                    key: const ValueKey('gallery-search-hero-icon'),
+                    tag: GallerySearchPage.heroTag,
+                    child: PoseWearGlyph(
                       Assets.icons.search,
                       size: 20,
                       color: context.tTheme.textColorSecondary,
                     ),
-                    onPressed: _controller.beginSearch,
                   ),
+                  onPressed: _controller.beginSearch,
                 ),
               ),
             ),
@@ -211,7 +213,7 @@ class _MaterialLibraryPageState extends State<MaterialLibraryPage>
           category: category,
           controller: _controller,
           popoverController: popoverController,
-          enabled: category != GalleryCategory.portrait,
+          enabled: true,
         ),
       ),
     );
@@ -266,7 +268,6 @@ class _MaterialLibraryPageState extends State<MaterialLibraryPage>
   }
 
   void _openDetail(CatalogAsset asset) {
-    _controller.recordViewed(asset);
     Get.toNamed<void>(AppRoutes.catalogDetail, arguments: asset.id);
   }
 }
@@ -300,6 +301,13 @@ class _LibraryCategoryPage extends StatelessWidget {
     return Obx(() {
       final items = controller.visibleAssetsFor(category);
       final count = controller.filteredAssetsFor(category).length;
+      final resourceCount = controller.filteredResourceCountFor(category);
+      final countLabel = category == GalleryCategory.pose
+          ? 'library_count_pose'.trParams({
+              'images': '$resourceCount',
+              'groups': '$count',
+            })
+          : 'library_count'.trParams({'count': '$count'});
       final loading = controller.isLoading.value && !controller.hasLoaded.value;
       final loadError = controller.lastError.value;
 
@@ -332,7 +340,7 @@ class _LibraryCategoryPage extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'library_count'.trParams({'count': '$count'}),
+                        countLabel,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: context.tTheme.textColorSecondary,
                         ),
@@ -372,7 +380,6 @@ class _LibraryCategoryPage extends StatelessWidget {
                     final asset = items[index];
                     return CatalogAssetCard(
                       asset: asset,
-                      showFavorite: false,
                       showCategoryTag: false,
                       onTap: () => onOpenDetail(asset),
                       onImageTap: () => unawaited(

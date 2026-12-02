@@ -6,20 +6,24 @@ import '../../features/settings/domain/provider_model.dart';
 class ProviderModelCapabilityTags extends StatelessWidget {
   const ProviderModelCapabilityTags({
     required this.capabilities,
+    this.inputCapabilities = const {},
     this.enabled = true,
     super.key,
   });
 
   final Iterable<ProviderModelCapability> capabilities;
+  final Iterable<ProviderModelInputCapability> inputCapabilities;
   final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final values = capabilities.toSet();
+    final inputs = inputCapabilities.toSet();
     final ordered = ProviderModelCapability.values
         .where(values.contains)
         .toList(growable: false);
-    if (ordered.isEmpty) {
+    final showsImageInput = inputs.contains(ProviderModelInputCapability.image);
+    if (ordered.isEmpty && !showsImageInput) {
       return TTag(
         'provider_model_capability_unknown'.tr,
         colorPreset: TTagColorPreset.defaultTheme,
@@ -38,6 +42,16 @@ class ProviderModelCapabilityTags extends StatelessWidget {
           TTag(
             _labelKey(capability).tr,
             colorPreset: _colorPreset(capability),
+            variant: TTagVariant.light,
+            size: TTagSize.small,
+            shape: TTagShape.round,
+            enabled: enabled,
+            needCloseIcon: false,
+          ),
+        if (showsImageInput)
+          TTag(
+            'provider_model_capability_vision'.tr,
+            colorPreset: TTagColorPreset.success,
             variant: TTagVariant.light,
             size: TTagSize.small,
             shape: TTagShape.round,

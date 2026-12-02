@@ -1,18 +1,18 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:logger/logger.dart';
 
-import '../../../core/app/routes/app_routes.dart';
 import '../../settings/controllers/provider_settings_controller.dart';
+import '../../settings/domain/model_selection.dart';
 import '../../settings/domain/provider_profile.dart';
+import '../domain/background_removal_service.dart';
 import '../domain/generation_gateway.dart';
 import '../domain/generation_types.dart';
 import '../domain/photo_repository.dart';
+import '../domain/prompt_optimization_gateway.dart';
 import '../domain/result_export_repository.dart';
-import '../domain/result_repository.dart';
 import '../domain/studio_preferences_repository.dart';
 
 enum PhotoRole { person, outfit, pose }
@@ -21,20 +21,22 @@ class StudioController extends GetxController {
   StudioController({
     required this._generationGateway,
     required this._photoRepository,
-    required this._resultRepository,
     required this._resultExportRepository,
     required this._preferencesRepository,
     required this._providerSettings,
     required this._logger,
+    this._promptOptimizationGateway,
+    this._backgroundRemovalService,
   });
 
   final GenerationGateway _generationGateway;
   final PhotoRepository _photoRepository;
-  final ResultRepository _resultRepository;
   final ResultExportRepository _resultExportRepository;
   final StudioPreferencesRepository _preferencesRepository;
   final ProviderSettingsController _providerSettings;
   final Logger _logger;
+  final PromptOptimizationGateway? _promptOptimizationGateway;
+  final BackgroundRemovalService? _backgroundRemovalService;
 
   final promptController = TextEditingController();
   final promptFocusNode = FocusNode();
@@ -42,19 +44,13 @@ class StudioController extends GetxController {
   final personPhoto = Rxn<SelectedPhoto>();
   final outfitPhoto = Rxn<SelectedPhoto>();
   final posePhoto = Rxn<SelectedPhoto>();
-  final selectedProfileId = RxnString();
-  final lastSelectedModelProfileId = RxnString();
+  final selectedModel = Rxn<ModelSelection>();
+  final lastSelectedModel = Rxn<ModelSelection>();
   final isGenerating = false.obs;
   final generationProgress = 0.0.obs;
   final result = Rxn<GenerationResult>();
-  final savedPath = RxnString();
-  final historyRecords = <GeneratedRecord>[].obs;
-  final historyPreviews = <String, Uint8List>{}.obs;
-  final isHistoryLoading = false.obs;
-  final isHistoryResult = false.obs;
   final isExportingResult = false.obs;
   final isSharingResult = false.obs;
-  final _historyPreviewLoads = <String>{};
   Timer? _generationProgressTimer;
 
   static const descriptionStep = 3;
@@ -70,13 +66,15 @@ class StudioController extends GetxController {
   Future<void> restoreLastSelectedModel() async {
     try {
       await _providerSettings.ensureLoaded();
-      final previousId = await _preferencesRepository
-          .readLastSelectedModelProfileId();
-      lastSelectedModelProfileId.value = previousId;
-      final available = _readyProfiles;
+      final previous = await _preferencesRepository.readLastSelectedModel();
+      lastSelectedModel.value = _validSelection(previous);
+      final available = _readyModels;
       if (available.isEmpty) return;
-      final previous = _profileById(available, previousId);
-      await selectProvider((previous ?? available.first).id);
+      final preferred =
+          _targetForSelection(lastSelectedModel.value) ??
+          _providerSettings.defaultImageTarget ??
+          available.first;
+      await selectModel(preferred.selection);
     } catch (error) {
       _logger.w(
         () =>
@@ -85,52 +83,82 @@ class StudioController extends GetxController {
     }
   }
 
-  List<ProviderProfile> get _readyProfiles => _providerSettings.profiles
-      .where((profile) => profile.isReady)
+  List<ProviderModelTarget> get _readyModels => _providerSettings
+      .enabledImageModels
+      .where(
+        (target) =>
+            target.profile.hasRequiredConfiguration &&
+            target.supportsImageGeneration,
+      )
       .toList(growable: false);
 
-  List<ProviderProfile> get availableModels => _readyProfiles;
+  List<ProviderModelTarget> get availableModels => _readyModels;
 
   List<ProviderProfile> get configuredModels =>
       _providerSettings.profiles.toList(growable: false);
 
-  ProviderProfile? _profileById(List<ProviderProfile> profiles, String? id) {
-    if (id == null) return null;
-    for (final profile in profiles) {
-      if (profile.id == id) return profile;
+  ProviderModelTarget? _targetForSelection(ModelSelection? selection) {
+    if (selection == null) return null;
+    for (final target in _readyModels) {
+      if (target.selection == selection) return target;
+    }
+    return null;
+  }
+
+  ModelSelection? _validSelection(ModelSelection? selection) {
+    if (selection == null) return null;
+    for (final target in _providerSettings.allEnabledModels) {
+      if (target.selection == selection) return target.selection;
     }
     return null;
   }
 
   Future<void> ensureModelSelection() async {
     await _providerSettings.ensureLoaded();
-    final selected = selectedProfile;
-    if (selected != null && selected.isReady) return;
-    final available = _readyProfiles;
+    final selected = selectedTarget;
+    if (selected != null && selected.profile.hasRequiredConfiguration) return;
+    final available = _readyModels;
     if (available.isEmpty) return;
-    final lastId = lastSelectedModelProfileId.value;
-    final last = _profileById(available, lastId);
-    await selectProvider((last ?? available.first).id);
+    final last = _targetForSelection(lastSelectedModel.value);
+    final preferred =
+        last ?? _providerSettings.defaultImageTarget ?? available.first;
+    await selectModel(preferred.selection);
   }
 
-  ProviderProfile? get selectedProfile {
-    final id = selectedProfileId.value;
-    if (id == null) return null;
-    return _providerSettings.profileById(id);
-  }
+  ProviderModelTarget? get selectedTarget =>
+      _targetForSelection(selectedModel.value);
 
-  Future<void> selectProvider(String? id) async {
-    selectedProfileId.value = id;
-    if (id == null) return;
-    lastSelectedModelProfileId.value = id;
+  ProviderProfile? get selectedProfile => selectedTarget?.generationProfile;
+
+  Future<void> selectModel(ModelSelection? selection) async {
+    final target = _targetForSelection(selection);
+    selectedModel.value = target?.selection;
+    if (target == null) return;
+    lastSelectedModel.value = target.selection;
     try {
-      await _preferencesRepository.saveLastSelectedModelProfileId(id);
+      await _preferencesRepository.saveLastSelectedModel(target.selection);
     } catch (error) {
       _logger.w(
         () =>
             '[StudioController] Last generation model could not be saved error=${error.runtimeType}',
       );
     }
+  }
+
+  Future<void> selectProvider(String? profileId) async {
+    if (profileId == null) {
+      await selectModel(null);
+      return;
+    }
+    final candidates = _readyModels
+        .where((target) => target.profile.id == profileId)
+        .toList(growable: false);
+    if (candidates.isEmpty) return;
+    final preferred =
+        _providerSettings.defaultImageTarget?.profile.id == profileId
+        ? _providerSettings.defaultImageTarget!
+        : candidates.first;
+    await selectModel(preferred.selection);
   }
 
   void goToStep(int step) {
@@ -204,8 +232,11 @@ class StudioController extends GetxController {
 
   Future<String?> generate() async {
     await ensureModelSelection();
-    final profile = selectedProfile;
-    if (profile == null || !profile.isReady) {
+    final target = selectedTarget;
+    final profile = target?.generationProfile;
+    if (target == null ||
+        profile == null ||
+        !profile.hasRequiredConfiguration) {
       _logger.w(
         () => '[StudioController] Generation rejected reason=providerNotReady',
       );
@@ -221,22 +252,31 @@ class StudioController extends GetxController {
     isGenerating.value = true;
     _startGenerationProgress();
     result.value = null;
-    isHistoryResult.value = false;
-    savedPath.value = null;
     try {
+      final userPrompt = promptController.text.trim();
+      final shouldRemoveBackground = _shouldRemoveGeneratedBackground(
+        userPrompt,
+      );
       final photos = [
         personPhoto.value,
         outfitPhoto.value,
         posePhoto.value,
       ].whereType<SelectedPhoto>().toList(growable: false);
-      final generated = await _generationGateway.generate(
-        profile: profile,
-        prompt: promptController.text.trim().isEmpty
-            ? 'studio_prompt_fallback'.tr
-            : promptController.text.trim(),
+      final basePrompt = _buildGenerationPrompt(
+        userPrompt.isEmpty ? 'studio_prompt_fallback'.tr : userPrompt,
+      );
+      final prompt = await _optimizePrompt(
+        basePrompt: basePrompt,
         photos: photos,
       );
-      result.value = generated;
+      final generated = await _generationGateway.generate(
+        profile: profile,
+        prompt: prompt,
+        photos: photos,
+      );
+      result.value = shouldRemoveBackground
+          ? await _removeGeneratedBackground(generated)
+          : generated;
       generationProgress.value = 1;
       return null;
     } on ProviderRequestException catch (error) {
@@ -263,6 +303,149 @@ class StudioController extends GetxController {
     }
   }
 
+  bool _shouldRemoveGeneratedBackground(String userPrompt) {
+    final prompt = userPrompt.trim().toLowerCase();
+    if (prompt.isEmpty) return true;
+
+    final asksForTransparency =
+        prompt.contains('透明') ||
+        prompt.contains('alpha') ||
+        prompt.contains('transparent') ||
+        prompt.contains('no background') ||
+        prompt.contains('without background');
+    if (asksForTransparency) return false;
+
+    final requestsCustomBackground =
+        RegExp(r'(背景|场景|环境|布景|棚拍|影棚|户外|室内|街头|街道|海边|森林|房间|卧室|浴室|草地|城市|夜景|摄影棚)')
+            .hasMatch(prompt) ||
+        RegExp(
+          r'\b(background|backdrop|scene|environment|studio|street|beach|forest|room|interior|outdoor|outdoors|city|landscape|setting)\b',
+        ).hasMatch(prompt);
+    return !requestsCustomBackground;
+  }
+
+  Future<GenerationResult> _removeGeneratedBackground(
+    GenerationResult generated,
+  ) async {
+    final service = _backgroundRemovalService;
+    if (service == null) return generated;
+    try {
+      final bytes = await service.removeBackground(
+        generated.bytes,
+        mimeType: generated.mimeType,
+      );
+      _logger.i(() => '[StudioController] Try-on background removed locally');
+      return GenerationResult(bytes, mimeType: 'image/png');
+    } catch (error) {
+      _logger.w(
+        () =>
+            '[StudioController] Try-on background removal fell back error=${error.runtimeType}',
+      );
+      return generated;
+    }
+  }
+
+  Future<String> _optimizePrompt({
+    required String basePrompt,
+    required List<SelectedPhoto> photos,
+  }) async {
+    final optimizer = _promptOptimizationGateway;
+    final textTarget = _providerSettings.defaultTextTarget;
+    if (optimizer == null ||
+        !_providerSettings.isPromptOptimizationActive ||
+        textTarget == null ||
+        !textTarget.supportsImageInput ||
+        photos.isEmpty) {
+      return basePrompt;
+    }
+    final roles = <String>[
+      if (personPhoto.value != null) 'person identity',
+      if (outfitPhoto.value != null) 'outfit',
+      if (posePhoto.value != null) 'pose',
+    ];
+    try {
+      final optimized = await optimizer.optimizePrompt(
+        textProfile: textTarget.profile.copyWith(
+          model: textTarget.model.id,
+          modelCapabilities: textTarget.model.capabilities.toList(
+            growable: false,
+          ),
+        ),
+        basePrompt: basePrompt,
+        photos: photos,
+        photoRoles: roles,
+      );
+      _logger.i(
+        () =>
+            '[StudioController] Prompt optimized textProvider=${textTarget.profile.providerId}',
+      );
+      return optimized;
+    } on ProviderRequestException catch (error) {
+      _logger.w(
+        () =>
+            '[StudioController] Prompt optimization fell back reason=${error.kind.name}',
+      );
+      return basePrompt;
+    } catch (error) {
+      _logger.w(
+        () =>
+            '[StudioController] Prompt optimization fell back error=${error.runtimeType}',
+      );
+      return basePrompt;
+    }
+  }
+
+  String _buildGenerationPrompt(String userPrompt) {
+    final referenceLines = <String>[];
+    var imageIndex = 1;
+    if (personPhoto.value != null) {
+      referenceLines.add(
+        'Image ${imageIndex++} is the person reference. Preserve the exact '
+        'facial identity, face shape, eyes, nose, mouth, skin tone, hair, age '
+        'and body proportions. Do not swap, average or beautify the face into '
+        'another person.',
+      );
+    }
+    if (outfitPhoto.value != null) {
+      referenceLines.add(
+        'Image ${imageIndex++} is the outfit reference. Preserve its '
+        'silhouette, neckline, sleeves, length, colors, material, pattern and '
+        'visible construction. Do not invent a different garment or add '
+        'unrequested accessories.',
+      );
+    }
+    if (posePhoto.value != null) {
+      referenceLines.add(
+        'Image ${imageIndex++} is the pose reference. Match its body '
+        'orientation, torso angle, shoulder line, limb placement, hand and '
+        'foot positions, head direction and camera perspective as closely as '
+        'the target composition allows.',
+      );
+    }
+
+    return [
+      userPrompt,
+      'Reference roles and output contract:',
+      ...referenceLines,
+      'Produce one coherent photorealistic try-on image with one person only. '
+          'Apply the selected outfit to the person in the selected pose while '
+          'keeping the identity unmistakably recognizable. Preserve realistic '
+          'anatomy and clothing fit at contact points. Use one continuous '
+          'scene, not a collage, grid, split image or multiple candidates.',
+      'Show the complete subject requested by the composition, including the '
+          'full head and, for a full-body pose, the feet. Do not crop, '
+          'duplicate, occlude with text, or replace the requested pose with a '
+          'generic standing pose. Keep lighting and shadows consistent, with '
+          'no extra people or unsolicited objects.',
+      'Background rule: if the user prompt above explicitly requests another '
+          'background or environment, follow that request and keep it '
+          'consistent with the subject lighting. Otherwise, output a fully '
+          'transparent background with a real alpha channel by default. Do not '
+          'substitute a white or gray backdrop, scenery, floor, props, colored '
+          'panels or decorative texture unless requested above.',
+    ].join('\n\n');
+  }
+
   void _startGenerationProgress() {
     _generationProgressTimer?.cancel();
     generationProgress.value = 0.03;
@@ -281,14 +464,9 @@ class StudioController extends GetxController {
   }
 
   Future<void> saveResult(GenerationResult exportImage) async {
-    final current = result.value;
-    if (current == null || isExportingResult.value) return;
+    if (result.value == null || isExportingResult.value) return;
     isExportingResult.value = true;
     try {
-      if (savedPath.value == null) {
-        savedPath.value = await _resultRepository.save(current);
-        unawaited(loadHistory());
-      }
       await _resultExportRepository.saveToGallery(exportImage);
       _logger.i(
         () =>
@@ -319,65 +497,6 @@ class StudioController extends GetxController {
     } finally {
       isSharingResult.value = false;
     }
-  }
-
-  Future<void> loadHistory() async {
-    isHistoryLoading.value = true;
-    try {
-      historyRecords.assignAll(await _resultRepository.listRecords());
-    } catch (error) {
-      _logger.e(
-        () =>
-            '[StudioController] Generation history load failed error=${error.runtimeType}',
-      );
-    } finally {
-      isHistoryLoading.value = false;
-    }
-  }
-
-  Future<void> loadHistoryPreview(GeneratedRecord record) async {
-    if (historyPreviews.containsKey(record.id) ||
-        !_historyPreviewLoads.add(record.id)) {
-      return;
-    }
-    try {
-      historyPreviews[record.id] = await _resultRepository.readRecord(record);
-    } catch (error) {
-      _logger.w(
-        () =>
-            '[StudioController] Generation preview load failed error=${error.runtimeType}',
-      );
-    } finally {
-      _historyPreviewLoads.remove(record.id);
-    }
-  }
-
-  Future<void> openHistoryRecord(GeneratedRecord record) async {
-    try {
-      final bytes = await _resultRepository.readRecord(record);
-      result.value = GenerationResult(bytes, mimeType: record.mimeType);
-      savedPath.value = record.path;
-      isHistoryResult.value = true;
-      await Get.toNamed<void>(AppRoutes.studioResult);
-    } catch (error) {
-      _logger.e(
-        () =>
-            '[StudioController] Generation history item open failed error=${error.runtimeType}',
-      );
-      rethrow;
-    }
-  }
-
-  Future<void> deleteHistoryRecord(GeneratedRecord record) async {
-    await _resultRepository.deleteRecord(record);
-    historyPreviews.remove(record.id);
-    await loadHistory();
-  }
-
-  Future<void> clearHistory() async {
-    await _resultRepository.clearRecords();
-    historyPreviews.clear();
-    historyRecords.clear();
   }
 
   void usePrompt(String prompt) => promptController.text = prompt;

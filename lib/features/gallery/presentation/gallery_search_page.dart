@@ -161,7 +161,8 @@ class _GallerySearchPageState extends State<GallerySearchPage> {
                   image: ClipRRect(
                     borderRadius: BorderRadius.circular(12),
                     child: CatalogRemoteImage(
-                      url: asset.thumbnailUrl,
+                      url: _controller.thumbnailUrlFor(asset),
+                      fallbackUrl: _controller.imageUrlFor(asset),
                       width: 54,
                       height: 54,
                       fit: BoxFit.contain,
@@ -187,7 +188,6 @@ class _GallerySearchPageState extends State<GallerySearchPage> {
                   ),
                   arrow: false,
                   onTap: () {
-                    _controller.recordViewed(asset);
                     Get.toNamed(AppRoutes.catalogDetail, arguments: asset.id);
                   },
                 ),

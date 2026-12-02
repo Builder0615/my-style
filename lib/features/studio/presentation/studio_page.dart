@@ -19,6 +19,7 @@ import '../../gallery/controllers/gallery_controller.dart';
 import '../../gallery/domain/catalog_asset.dart';
 import '../../gallery/presentation/catalog_image_preview.dart';
 import '../../gallery/presentation/catalog_remote_image.dart';
+import '../../settings/domain/model_selection.dart';
 import '../../settings/presentation/provider_brand_logo.dart';
 import '../controllers/studio_controller.dart';
 
@@ -174,7 +175,7 @@ class StudioPage extends GetView<StudioController> {
         if (error != null) {
           TToast.showText(error, context: context);
         } else {
-          await Get.toNamed<void>(AppRoutes.studioResult);
+          await Get.offNamed<void>(AppRoutes.studioResult);
         }
       },
       child: Text('studio_generate'.tr),
@@ -280,7 +281,7 @@ class StudioPage extends GetView<StudioController> {
       await Get.toNamed<void>(AppRoutes.providerSelect);
       return;
     }
-    final lastUsedId = controller.lastSelectedModelProfileId.value;
+    final lastUsed = controller.lastSelectedModel.value;
     TPopup.show(
       context,
       options: TPopupOptions.bottom(
@@ -292,21 +293,21 @@ class StudioPage extends GetView<StudioController> {
           showOverlay: true,
           closeOnClick: true,
         ),
-        child: _ModelProfilePickerPanel(
-          profiles: configuredModels,
-          selectedProfileId: controller.selectedProfileId.value ?? '',
+        child: _ModelTargetPickerPanel(
+          models: models,
+          selected: controller.selectedModel.value,
+          lastUsed: lastUsed,
           subtitle:
               (models.isEmpty
                       ? 'studio_model_no_image_provider_hint'
                       : 'studio_model_picker_hint')
                   .tr,
-          nameOf: _providerName,
-          statusOf: (profile) => _modelStatus(profile, lastUsedId: lastUsedId),
-          logoKeyOf: (profile) =>
-              ProviderCatalog.presetById(profile.providerId)?.logoKey ??
+          nameOf: (target) => _providerName(target.profile),
+          logoKeyOf: (target) =>
+              ProviderCatalog.presetById(target.profile.providerId)?.logoKey ??
               'provider',
-          onSelected: (profile) {
-            unawaited(controller.selectProvider(profile.id));
+          onSelected: (target) {
+            unawaited(controller.selectModel(target.selection));
           },
           onAddProvider: () {
             unawaited(Get.toNamed<void>(AppRoutes.providerSelect));
@@ -316,45 +317,30 @@ class StudioPage extends GetView<StudioController> {
     );
   }
 
-  String _modelStatus(ProviderProfile profile, {required String? lastUsedId}) {
-    if (!profile.supportsImageGeneration) {
-      return profile.providerId == 'opencode-go'
-          ? 'studio_model_opencode_go_text_only'.tr
-          : 'studio_model_unsupported'.tr;
-    }
-    if (!profile.hasRequiredConfiguration) {
-      return 'studio_model_incomplete'.tr;
-    }
-    return [
-      profile.model,
-      if (profile.id == lastUsedId) 'studio_last_used'.tr,
-    ].join(' · ');
-  }
-
   String _providerName(ProviderProfile profile) =>
       ProviderCatalog.presetById(profile.providerId)?.displayName ??
       (profile.isCustom ? 'provider_custom'.tr : profile.name);
 }
 
-class _ModelProfilePickerPanel extends StatelessWidget {
-  const _ModelProfilePickerPanel({
-    required this.profiles,
-    required this.selectedProfileId,
+class _ModelTargetPickerPanel extends StatelessWidget {
+  const _ModelTargetPickerPanel({
+    required this.models,
+    required this.selected,
+    required this.lastUsed,
     required this.subtitle,
     required this.nameOf,
-    required this.statusOf,
     required this.logoKeyOf,
     required this.onSelected,
     required this.onAddProvider,
   });
 
-  final List<ProviderProfile> profiles;
-  final String selectedProfileId;
+  final List<ProviderModelTarget> models;
+  final ModelSelection? selected;
+  final ModelSelection? lastUsed;
   final String subtitle;
-  final String Function(ProviderProfile profile) nameOf;
-  final String Function(ProviderProfile profile) statusOf;
-  final String Function(ProviderProfile profile) logoKeyOf;
-  final ValueChanged<ProviderProfile> onSelected;
+  final String Function(ProviderModelTarget target) nameOf;
+  final String Function(ProviderModelTarget target) logoKeyOf;
+  final ValueChanged<ProviderModelTarget> onSelected;
   final VoidCallback onAddProvider;
 
   @override
@@ -405,10 +391,10 @@ class _ModelProfilePickerPanel extends StatelessWidget {
           const SizedBox(height: 6),
           Expanded(
             child: ListView.separated(
-              itemCount: profiles.length + 1,
+              itemCount: models.length + 1,
               separatorBuilder: (context, index) => const SizedBox(height: 6),
               itemBuilder: (context, index) {
-                if (index == profiles.length) {
+                if (index == models.length) {
                   return TButton(
                     key: const ValueKey('studio-add-model-provider'),
                     size: TButtonSize.large,
@@ -427,120 +413,104 @@ class _ModelProfilePickerPanel extends StatelessWidget {
                         ),
                       ),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        PoseWearGlyph(
-                          Assets.icons.add,
-                          size: 20,
-                          color: context.tTheme.brandColor,
-                        ),
-                        const SizedBox(width: 8),
-                        Text('studio_add_generation_provider'.tr),
-                      ],
-                    ),
+                    child: Text('studio_add_generation_provider'.tr),
                   );
                 }
-                final profile = profiles[index];
-                final enabled = profile.isReady;
-                final selected = profile.id == selectedProfileId;
-                return Opacity(
-                  opacity: enabled ? 1 : 0.5,
-                  child: TButton(
-                    key: ValueKey('studio-model-profile-${profile.id}'),
-                    size: TButtonSize.large,
-                    variant: TButtonVariant.text,
-                    onPressed: enabled
-                        ? () {
-                            Navigator.maybePop(context);
-                            onSelected(profile);
-                          }
-                        : null,
-                    style: ButtonStyle(
-                      alignment: Alignment.centerLeft,
-                      minimumSize: const WidgetStatePropertyAll(
-                        Size.fromHeight(82),
-                      ),
-                      padding: const WidgetStatePropertyAll(
-                        EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      ),
-                      shape: WidgetStatePropertyAll(
-                        RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          side: BorderSide(
-                            color: selected
-                                ? context.tTheme.brandColor
-                                : context.tTheme.componentStroke,
-                          ),
+                final target = models[index];
+                final isSelected = target.selection == selected;
+                final wasLastUsed = target.selection == lastUsed;
+                return TButton(
+                  key: ValueKey(
+                    'studio-model-${target.profile.id}-${target.model.id}',
+                  ),
+                  size: TButtonSize.large,
+                  variant: TButtonVariant.text,
+                  onPressed: () {
+                    Navigator.maybePop(context);
+                    onSelected(target);
+                  },
+                  style: ButtonStyle(
+                    alignment: Alignment.centerLeft,
+                    minimumSize: const WidgetStatePropertyAll(
+                      Size.fromHeight(96),
+                    ),
+                    padding: const WidgetStatePropertyAll(
+                      EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                    shape: WidgetStatePropertyAll(
+                      RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(
+                          color: isSelected
+                              ? context.tTheme.brandColor
+                              : context.tTheme.componentStroke,
+                          width: isSelected ? 1.5 : 1,
                         ),
-                      ),
-                      backgroundColor: WidgetStatePropertyAll(
-                        selected
-                            ? context.tTheme.brandColorLight.withValues(
-                                alpha: 0.45,
-                              )
-                            : context.tTheme.bgColorSecondaryContainer
-                                  .withValues(alpha: 0.45),
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        ProviderBrandLogo(
-                          logoKey: logoKeyOf(profile),
-                          label: nameOf(profile),
-                          size: 40,
-                        ),
-                        const SizedBox(width: 11),
-                        Expanded(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      nameOf(profile),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyLarge
-                                          ?.copyWith(
-                                            color: enabled
-                                                ? context
-                                                      .tTheme
-                                                      .textColorPrimary
-                                                : context
-                                                      .tTheme
-                                                      .textColorDisabled,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  ProviderModelCapabilityTags(
-                                    capabilities:
-                                        profile.effectiveModelCapabilities,
-                                    enabled: enabled,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                statusOf(profile),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: context.tTheme.textColorSecondary,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                    backgroundColor: WidgetStatePropertyAll(
+                      isSelected
+                          ? context.tTheme.brandColorLight.withValues(
+                              alpha: .45,
+                            )
+                          : context.tTheme.bgColorSecondaryContainer.withValues(
+                              alpha: .45,
+                            ),
                     ),
+                  ),
+                  child: Row(
+                    children: [
+                      ProviderBrandLogo(
+                        logoKey: logoKeyOf(target),
+                        label: nameOf(target),
+                        size: 40,
+                      ),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    nameOf(target),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context).textTheme.bodyLarge
+                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                                if (wasLastUsed)
+                                  TTag(
+                                    'studio_last_used'.tr,
+                                    icon: null,
+                                    needCloseIcon: false,
+                                    variant: TTagVariant.light,
+                                    size: TTagSize.small,
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              '${target.model.name} · ${target.model.id}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: context.tTheme.textColorSecondary,
+                                  ),
+                            ),
+                            const SizedBox(height: 6),
+                            ProviderModelCapabilityTags(
+                              capabilities: target.model.capabilities,
+                              inputCapabilities: target.model.inputCapabilities,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 );
               },
@@ -1268,10 +1238,11 @@ class _ModelPickerTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Obx(() {
-    final selected = controller.selectedProfile;
+    final selectedTarget = controller.selectedTarget;
+    final selected = selectedTarget?.generationProfile;
     final lastUsed =
         selected != null &&
-        selected.id == controller.lastSelectedModelProfileId.value;
+        selectedTarget?.selection == controller.lastSelectedModel.value;
     final preset = selected == null
         ? null
         : ProviderCatalog.presetById(selected.providerId);
@@ -1279,7 +1250,7 @@ class _ModelPickerTile extends StatelessWidget {
       button: true,
       label: selected == null
           ? 'studio_model_select'.tr
-          : '${'studio_model'.tr}, ${_providerName(selected)}, ${selected.model}',
+          : '${'studio_model'.tr}, ${_providerName(selected)}, ${selectedTarget!.model.name}',
       child: Material(
         color: context.tTheme.brandColorLight,
         borderRadius: BorderRadius.circular(14),
@@ -1306,7 +1277,7 @@ class _ModelPickerTile extends StatelessWidget {
                   child: Text(
                     selected == null
                         ? 'studio_model_select'.tr
-                        : '${_providerName(selected)} · ${selected.model}',
+                        : '${_providerName(selected)} · ${selectedTarget!.model.name}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -1502,8 +1473,8 @@ class _CatalogPhotoPickerState extends State<_CatalogPhotoPicker> {
                               children: [
                                 Expanded(
                                   child: CatalogRemoteImage(
-                                    url: asset.thumbnailUrl,
-                                    fallbackUrl: asset.imageUrl,
+                                    url: _controller.thumbnailUrlFor(asset),
+                                    fallbackUrl: _controller.imageUrlFor(asset),
                                     fit: BoxFit.contain,
                                     semanticLabel:
                                         'gallery_image_fullscreen'.tr,

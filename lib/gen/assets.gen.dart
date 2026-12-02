@@ -24,6 +24,10 @@ class $AssetsIconsGen {
   AssetGenImage get addPhoto =>
       const AssetGenImage('assets/icons/add_photo.webp');
 
+  /// File path: assets/icons/ai_support.webp
+  AssetGenImage get aiSupport =>
+      const AssetGenImage('assets/icons/ai_support.webp');
+
   /// File path: assets/icons/app_mark.webp
   AssetGenImage get appMark =>
       const AssetGenImage('assets/icons/app_mark.webp');
@@ -35,9 +39,13 @@ class $AssetsIconsGen {
   /// File path: assets/icons/back.webp
   AssetGenImage get back => const AssetGenImage('assets/icons/back.webp');
 
-  /// File path: assets/icons/bookmark.webp
-  AssetGenImage get bookmark =>
-      const AssetGenImage('assets/icons/bookmark.webp');
+  /// File path: assets/icons/carousel_next.webp
+  AssetGenImage get carouselNext =>
+      const AssetGenImage('assets/icons/carousel_next.webp');
+
+  /// File path: assets/icons/carousel_previous.webp
+  AssetGenImage get carouselPrevious =>
+      const AssetGenImage('assets/icons/carousel_previous.webp');
 
   /// File path: assets/icons/check.webp
   AssetGenImage get check => const AssetGenImage('assets/icons/check.webp');
@@ -52,14 +60,6 @@ class $AssetsIconsGen {
   /// File path: assets/icons/download.webp
   AssetGenImage get download =>
       const AssetGenImage('assets/icons/download.webp');
-
-  /// File path: assets/icons/favorite_empty.webp
-  AssetGenImage get favoriteEmpty =>
-      const AssetGenImage('assets/icons/favorite_empty.webp');
-
-  /// File path: assets/icons/favorite_filled.webp
-  AssetGenImage get favoriteFilled =>
-      const AssetGenImage('assets/icons/favorite_filled.webp');
 
   /// File path: assets/icons/filter.webp
   AssetGenImage get filter => const AssetGenImage('assets/icons/filter.webp');
@@ -77,15 +77,24 @@ class $AssetsIconsGen {
   /// File path: assets/icons/grid.webp
   AssetGenImage get grid => const AssetGenImage('assets/icons/grid.webp');
 
-  /// File path: assets/icons/history.webp
-  AssetGenImage get history => const AssetGenImage('assets/icons/history.webp');
-
   /// File path: assets/icons/info.webp
   AssetGenImage get info => const AssetGenImage('assets/icons/info.webp');
 
   /// File path: assets/icons/inspiration_empty.webp
   AssetGenImage get inspirationEmpty =>
       const AssetGenImage('assets/icons/inspiration_empty.webp');
+
+  /// File path: assets/icons/inspiration_regenerate.webp
+  AssetGenImage get inspirationRegenerate =>
+      const AssetGenImage('assets/icons/inspiration_regenerate.webp');
+
+  /// File path: assets/icons/inspiration_try_on.webp
+  AssetGenImage get inspirationTryOn =>
+      const AssetGenImage('assets/icons/inspiration_try_on.webp');
+
+  /// File path: assets/icons/language.webp
+  AssetGenImage get language =>
+      const AssetGenImage('assets/icons/language.webp');
 
   /// File path: assets/icons/layers.webp
   AssetGenImage get layers => const AssetGenImage('assets/icons/layers.webp');
@@ -110,9 +119,6 @@ class $AssetsIconsGen {
 
   /// File path: assets/icons/motion.webp
   AssetGenImage get motion => const AssetGenImage('assets/icons/motion.webp');
-
-  /// File path: assets/icons/nav_my.webp
-  AssetGenImage get navMy => const AssetGenImage('assets/icons/nav_my.webp');
 
   /// File path: assets/icons/portrait.webp
   AssetGenImage get portrait =>
@@ -149,6 +155,22 @@ class $AssetsIconsGen {
   /// File path: assets/icons/sparkle.webp
   AssetGenImage get sparkle => const AssetGenImage('assets/icons/sparkle.webp');
 
+  /// File path: assets/icons/theme_mode.webp
+  AssetGenImage get themeMode =>
+      const AssetGenImage('assets/icons/theme_mode.webp');
+
+  /// File path: assets/icons/theme_preview_dark.webp
+  AssetGenImage get themePreviewDark =>
+      const AssetGenImage('assets/icons/theme_preview_dark.webp');
+
+  /// File path: assets/icons/theme_preview_light.webp
+  AssetGenImage get themePreviewLight =>
+      const AssetGenImage('assets/icons/theme_preview_light.webp');
+
+  /// File path: assets/icons/theme_preview_system.webp
+  AssetGenImage get themePreviewSystem =>
+      const AssetGenImage('assets/icons/theme_preview_system.webp');
+
   /// File path: assets/icons/try_on_entry.webp
   AssetGenImage get tryOnEntry =>
       const AssetGenImage('assets/icons/try_on_entry.webp');
@@ -160,24 +182,26 @@ class $AssetsIconsGen {
   List<AssetGenImage> get values => [
     add,
     addPhoto,
+    aiSupport,
     appMark,
     arrowOutward,
     back,
-    bookmark,
+    carouselNext,
+    carouselPrevious,
     check,
     chevronRight,
     close,
     download,
-    favoriteEmpty,
-    favoriteFilled,
     filter,
     fullscreen,
     gallery,
     garment,
     grid,
-    history,
     info,
     inspirationEmpty,
+    inspirationRegenerate,
+    inspirationTryOn,
+    language,
     layers,
     libraryEmptyOutfit,
     libraryEmptyPortrait,
@@ -185,7 +209,6 @@ class $AssetsIconsGen {
     link,
     lock,
     motion,
-    navMy,
     portrait,
     provider,
     questionPlaceholder,
@@ -196,6 +219,10 @@ class $AssetsIconsGen {
     share,
     shield,
     sparkle,
+    themeMode,
+    themePreviewDark,
+    themePreviewLight,
+    themePreviewSystem,
     tryOnEntry,
     walk,
   ];

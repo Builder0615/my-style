@@ -14,6 +14,12 @@ String? _nullableCatalogString(Object? value) {
 
 bool _adultFlagFromJson(Object? value) => value == true || value == 1;
 
+bool _truthyCatalogFlag(Object? value) =>
+    value == true ||
+    value == 1 ||
+    (value is String &&
+        !const {'', '0', 'false', 'null'}.contains(value.trim().toLowerCase()));
+
 @freezed
 abstract class PoseWearAngleDto with _$PoseWearAngleDto {
   const factory PoseWearAngleDto({
@@ -41,6 +47,7 @@ abstract class PoseWearCatalogManifestDto with _$PoseWearCatalogManifestDto {
 abstract class PoseWearCatalogItemDto with _$PoseWearCatalogItemDto {
   const factory PoseWearCatalogItemDto({
     @JsonKey(name: 'id', fromJson: _nullableCatalogString) String? id,
+    @JsonKey(name: 'no', fromJson: _nullableCatalogString) String? number,
     @JsonKey(name: 'ti', fromJson: _nullableCatalogString) String? titleZh,
     @JsonKey(name: 'titleEn', fromJson: _nullableCatalogString) String? titleEn,
     @JsonKey(name: 'tiEn', fromJson: _nullableCatalogString)
@@ -64,6 +71,13 @@ abstract class PoseWearCatalogItemDto with _$PoseWearCatalogItemDto {
     @JsonKey(name: 'line', fromJson: _nullableCatalogString) String? line,
     @JsonKey(name: 'sec', fromJson: _nullableCatalogString) String? section,
     @JsonKey(name: 'len', fromJson: _nullableCatalogString) String? length,
+    @JsonKey(name: 'st', fromJson: _nullableCatalogString) String? hairStyle,
+    @JsonKey(name: 'rk', fromJson: _truthyCatalogFlag, defaultValue: false)
+    @Default(false)
+    bool isPopular,
+    @JsonKey(name: 'rc', fromJson: _truthyCatalogFlag, defaultValue: false)
+    @Default(false)
+    bool isFeatured,
     @JsonKey(name: 'angles') @Default([]) List<PoseWearAngleDto> angles,
   }) = _PoseWearCatalogItemDto;
 

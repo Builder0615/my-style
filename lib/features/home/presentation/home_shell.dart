@@ -8,19 +8,22 @@ import '../../../core/design_system/motion_tokens.dart';
 import '../../../core/design_system/posewear_icons.dart';
 import '../../gallery/presentation/gallery_page.dart';
 import '../../gallery/presentation/material_library_page.dart';
+import '../../settings/presentation/settings_page.dart';
 import '../controllers/home_controller.dart';
-import 'my_page.dart';
 
 class HomeShellPage extends GetView<HomeController> {
   const HomeShellPage({super.key});
 
-  static const _mainPages = [GalleryPage(), MaterialLibraryPage(), MyPage()];
+  static const _mainPages = [
+    GalleryPage(),
+    MaterialLibraryPage(),
+    SettingsPage(),
+  ];
 
   @override
   Widget build(BuildContext context) => Obx(
     () => PopScope<Object?>(
-      canPop:
-          controller.selectedIndex.value == 0 && !controller.hasInternalPage,
+      canPop: controller.selectedIndex.value == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) controller.handleSystemBack();
       },
@@ -113,13 +116,13 @@ class HomeShellPage extends GetView<HomeController> {
                               ),
                             ),
                             TTabBarItemConfig(
-                              tabText: 'nav_my'.tr,
+                              tabText: 'nav_settings'.tr,
                               selectedIcon: PoseWearGlyph(
-                                Assets.icons.navMy,
+                                Assets.icons.settings,
                                 color: context.tTheme.brandColor,
                               ),
                               unselectedIcon: PoseWearGlyph(
-                                Assets.icons.navMy,
+                                Assets.icons.settings,
                                 color: context.tTheme.textColorSecondary,
                               ),
                             ),

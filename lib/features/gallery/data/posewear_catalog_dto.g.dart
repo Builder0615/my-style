@@ -42,6 +42,7 @@ _PoseWearCatalogItemDto _$PoseWearCatalogItemDtoFromJson(
   Map<String, dynamic> json,
 ) => _PoseWearCatalogItemDto(
   id: _nullableCatalogString(json['id']),
+  number: _nullableCatalogString(json['no']),
   titleZh: _nullableCatalogString(json['ti']),
   titleEn: _nullableCatalogString(json['titleEn']),
   titleEnShort: _nullableCatalogString(json['tiEn']),
@@ -59,6 +60,9 @@ _PoseWearCatalogItemDto _$PoseWearCatalogItemDtoFromJson(
   line: _nullableCatalogString(json['line']),
   section: _nullableCatalogString(json['sec']),
   length: _nullableCatalogString(json['len']),
+  hairStyle: _nullableCatalogString(json['st']),
+  isPopular: json['rk'] == null ? false : _truthyCatalogFlag(json['rk']),
+  isFeatured: json['rc'] == null ? false : _truthyCatalogFlag(json['rc']),
   angles:
       (json['angles'] as List<dynamic>?)
           ?.map((e) => PoseWearAngleDto.fromJson(e as Map<String, dynamic>))
@@ -70,6 +74,7 @@ Map<String, dynamic> _$PoseWearCatalogItemDtoToJson(
   _PoseWearCatalogItemDto instance,
 ) => <String, dynamic>{
   'id': instance.id,
+  'no': instance.number,
   'ti': instance.titleZh,
   'titleEn': instance.titleEn,
   'tiEn': instance.titleEnShort,
@@ -87,5 +92,8 @@ Map<String, dynamic> _$PoseWearCatalogItemDtoToJson(
   'line': instance.line,
   'sec': instance.section,
   'len': instance.length,
+  'st': instance.hairStyle,
+  'rk': instance.isPopular,
+  'rc': instance.isFeatured,
   'angles': instance.angles,
 };

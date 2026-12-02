@@ -22,9 +22,7 @@ class MaterialLibraryFilterButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!enabled) {
-      return _buildButton(context, activeCount: 0);
-    }
+    if (!enabled) return _buildButton(context, activeCount: 0);
     return Obx(
       () => _buildButton(
         context,
@@ -81,8 +79,9 @@ class MaterialLibraryFilterButton extends StatelessWidget {
                     ),
                   ),
                   icon: PoseWearGlyph(
+                    key: ValueKey('library-filter-glyph-${category.name}'),
                     Assets.icons.filter,
-                    size: 22,
+                    size: 18,
                     color: active
                         ? Colors.white
                         : enabled
@@ -150,55 +149,229 @@ class MaterialLibraryFilterPopover extends StatefulWidget {
 
 class _MaterialLibraryFilterPopoverState
     extends State<MaterialLibraryFilterPopover> {
-  late PoseSourceFilter _poseSource;
-  late Set<PoseCategoryFilter> _poseCategories;
+  late PoseRenderFilter _poseRender;
+  String? _poseLine;
+  String? _poseCategory;
+  String? _poseAngle;
   CatalogGender? _outfitGender;
   late Set<OutfitCategoryFilter> _outfitCategories;
+  String? _portraitSection;
+  String? _portraitHairLength;
+  String? _portraitHairStyle;
+  bool _popularOnly = false;
   late bool _showAdultContent;
 
-  bool get _isPose =>
-      widget.category != GalleryCategory.outfit &&
-      widget.category != GalleryCategory.animated;
+  bool get _isPose => widget.category == GalleryCategory.pose;
+
+  bool get _isPortrait => widget.category == GalleryCategory.portrait;
 
   @override
   void initState() {
     super.initState();
-    _poseSource = widget.controller.selectedPoseSource.value;
-    _poseCategories = {...widget.controller.selectedPoseCategories};
+    _poseRender = widget.controller.selectedPoseRender.value;
+    _poseLine = widget.controller.selectedPoseLine.value;
+    _poseCategory = widget.controller.selectedPoseCategory.value;
+    _poseAngle = widget.controller.selectedPoseAngle.value;
     _outfitGender = widget.controller.selectedOutfitGender.value;
     _outfitCategories = {...widget.controller.selectedOutfitCategories};
+    _portraitSection = widget.controller.selectedPortraitSection.value;
+    _portraitHairLength = widget.controller.selectedPortraitHairLength.value;
+    _portraitHairStyle = widget.controller.selectedPortraitHairStyle.value;
+    _popularOnly = widget.controller.showPopularPortraitsOnly.value;
     _showAdultContent = widget.controller.showAdultContent.value;
   }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.72;
+    return ConstrainedBox(
       key: ValueKey('library-filter-popover-${widget.category.name}'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'filter_title'.tr,
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildHeader(context),
+          const SizedBox(height: 12),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_isPose)
+                    _buildPoseFilters(context)
+                  else if (_isPortrait)
+                    _buildPortraitFilters(context)
+                  else
+                    _buildOutfitFilters(context),
+                  const SizedBox(height: 16),
+                  _buildAdultSwitch(context),
+                ],
               ),
             ),
-            TButton(
-              size: TButtonSize.small,
-              variant: TButtonVariant.text,
-              onPressed: _resetDraft,
-              child: Text('filter_reset'.tr),
-            ),
-          ],
+          ),
+          _buildFooter(context),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          'filter_title'.tr,
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w700),
         ),
-        const SizedBox(height: 14),
-        if (_isPose)
-          _buildPoseFilters(context)
-        else
-          _buildOutfitFilters(context),
+      ),
+      TButton(
+        size: TButtonSize.small,
+        variant: TButtonVariant.text,
+        onPressed: _resetDraft,
+        child: Text('filter_reset'.tr),
+      ),
+    ],
+  );
+
+  Widget _buildPoseFilters(BuildContext context) {
+    final renderOptions = widget.controller.poseRenderOptions(
+      includeAdult: _showAdultContent,
+      render: _poseRender,
+      line: _poseLine,
+      category: _poseCategory,
+      angle: _poseAngle,
+    );
+    final lineOptions = widget.controller.poseLineOptions(
+      includeAdult: _showAdultContent,
+      render: _poseRender,
+      category: _poseCategory,
+      angle: _poseAngle,
+    );
+    final categoryOptions = widget.controller.poseCategoryOptions(
+      includeAdult: _showAdultContent,
+      render: _poseRender,
+      line: _poseLine,
+      angle: _poseAngle,
+    );
+    final angleOptions = widget.controller.poseAngleOptions(
+      includeAdult: _showAdultContent,
+      render: _poseRender,
+      line: _poseLine,
+      category: _poseCategory,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionLabel('filter_pose_render'.tr),
+        const SizedBox(height: 8),
+        _SegmentedChoices<PoseRenderFilter>(
+          value: _poseRender,
+          options: [
+            for (final option in renderOptions)
+              (
+                PoseRenderFilter.values.byName(option.value!),
+                _optionLabel(option),
+              ),
+          ],
+          onChanged: (value) => setState(() => _poseRender = value),
+        ),
+        const SizedBox(height: 16),
+        _SectionLabel('filter_pose_line'.tr),
+        const SizedBox(height: 8),
+        _ChoiceWrap(
+          options: lineOptions,
+          selectedValue: _poseLine,
+          keyPrefix: 'filter-pose-line',
+          onPressed: (value) => setState(() {
+            _poseLine = value;
+            _poseCategory = null;
+          }),
+        ),
+        const SizedBox(height: 16),
+        _SectionLabel('filter_pose_category'.tr),
+        const SizedBox(height: 8),
+        _ChoiceWrap(
+          options: categoryOptions,
+          selectedValue: _poseCategory,
+          keyPrefix: 'filter-pose-category',
+          onPressed: (value) => setState(() => _poseCategory = value),
+        ),
+        const SizedBox(height: 16),
+        _SectionLabel('filter_pose_angle'.tr),
+        const SizedBox(height: 8),
+        _ChoiceWrap(
+          options: angleOptions,
+          selectedValue: _poseAngle,
+          keyPrefix: 'filter-pose-angle',
+          onPressed: (value) => setState(() => _poseAngle = value),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPortraitFilters(BuildContext context) {
+    final sectionOptions = widget.controller.portraitSectionOptions(
+      includeAdult: _showAdultContent,
+      hairLength: _portraitHairLength,
+      hairStyle: _portraitHairStyle,
+      popularOnly: _popularOnly,
+    );
+    final lengthOptions = widget.controller.portraitHairLengthOptions(
+      includeAdult: _showAdultContent,
+      section: _portraitSection,
+      hairStyle: _portraitHairStyle,
+      popularOnly: _popularOnly,
+    );
+    final styleOptions = widget.controller.portraitHairStyleOptions(
+      includeAdult: _showAdultContent,
+      section: _portraitSection,
+      hairLength: _portraitHairLength,
+      popularOnly: _popularOnly,
+    );
+    final popularCount = widget.controller.portraitPopularCount(
+      includeAdult: _showAdultContent,
+      popularOnly: true,
+      section: _portraitSection,
+      hairLength: _portraitHairLength,
+      hairStyle: _portraitHairStyle,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionLabel('filter_portrait_section'.tr),
+        const SizedBox(height: 8),
+        _ChoiceWrap(
+          options: sectionOptions,
+          selectedValue: _portraitSection,
+          keyPrefix: 'filter-portrait-section',
+          onPressed: (value) => setState(() {
+            _portraitSection = value;
+            _portraitHairStyle = null;
+          }),
+        ),
+        const SizedBox(height: 16),
+        _SectionLabel('filter_portrait_hair_length'.tr),
+        const SizedBox(height: 8),
+        _ChoiceWrap(
+          options: lengthOptions,
+          selectedValue: _portraitHairLength,
+          keyPrefix: 'filter-portrait-length',
+          onPressed: (value) => setState(() {
+            _portraitHairLength = value;
+            _portraitHairStyle = null;
+          }),
+        ),
+        const SizedBox(height: 16),
+        _SectionLabel('filter_portrait_hair_style'.tr),
+        const SizedBox(height: 8),
+        _ChoiceWrap(
+          options: styleOptions,
+          selectedValue: _portraitHairStyle,
+          keyPrefix: 'filter-portrait-style',
+          onPressed: (value) => setState(() => _portraitHairStyle = value),
+        ),
         const SizedBox(height: 16),
         DecoratedBox(
           decoration: BoxDecoration(
@@ -211,149 +384,154 @@ class _MaterialLibraryFilterPopoverState
               children: [
                 Expanded(
                   child: Text(
-                    'gallery_adult'.tr,
+                    '${'filter_portrait_popular'.tr} ($popularCount)',
                     style: Theme.of(context).textTheme.bodyMedium
                         ?.copyWith(color: context.tTheme.textColorPrimary),
                   ),
                 ),
                 TSwitch(
-                  key: const ValueKey('filter-adult-content'),
+                  key: const ValueKey('filter-portrait-popular'),
                   size: TSwitchSize.small,
-                  value: _showAdultContent,
-                  onChanged: (value) =>
-                      setState(() => _showAdultContent = value),
+                  value: _popularOnly,
+                  onChanged: (value) => setState(() => _popularOnly = value),
                 ),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 18),
-        Row(
+      ],
+    );
+  }
+
+  Widget _buildOutfitFilters(BuildContext context) {
+    final genderOptions = widget.controller.outfitGenderOptions(
+      includeAdult: _showAdultContent,
+      categories: _outfitCategories,
+    );
+    final categoryOptions = widget.controller.outfitCategoryOptions(
+      includeAdult: _showAdultContent,
+      gender: _outfitGender,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionLabel('filter_outfit_gender'.tr),
+        const SizedBox(height: 8),
+        _SegmentedChoices<CatalogGender?>(
+          value: _outfitGender,
+          options: [
+            for (final option in genderOptions)
+              (
+                option.value == null
+                    ? null
+                    : CatalogGender.values.byName(option.value!),
+                _optionLabel(option),
+              ),
+          ],
+          onChanged: (value) => setState(() => _outfitGender = value),
+        ),
+        const SizedBox(height: 16),
+        _SectionLabel('filter_outfit_category'.tr),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            Expanded(
-              child: TButton(
-                size: TButtonSize.medium,
-                variant: TButtonVariant.outline,
-                onPressed: widget.onClose,
-                style: _footerButtonStyle(context, selected: false),
-                child: Text('common_cancel'.tr),
+            for (final option in categoryOptions)
+              _FilterChoiceButton(
+                key: ValueKey(
+                  'filter-outfit-category-${option.value ?? 'all'}',
+                ),
+                label: _optionLabel(option),
+                selected: option.value == null
+                    ? _outfitCategories.isEmpty
+                    : _outfitCategories.contains(
+                        OutfitCategoryFilter.values.byName(option.value!),
+                      ),
+                onPressed: () => setState(() {
+                  if (option.value == null) {
+                    _outfitCategories.clear();
+                  } else {
+                    _toggleSet(
+                      _outfitCategories,
+                      OutfitCategoryFilter.values.byName(option.value!),
+                    );
+                  }
+                }),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TButton(
-                size: TButtonSize.medium,
-                variant: TButtonVariant.fill,
-                colorPreset: TButtonColorPreset.primary,
-                onPressed: _applyDraft,
-                style: _footerButtonStyle(context, selected: true),
-                child: Text('common_done'.tr),
-              ),
-            ),
           ],
         ),
       ],
     );
   }
 
-  Widget _buildPoseFilters(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _SectionLabel('filter_pose_source'.tr),
-      const SizedBox(height: 8),
-      _SegmentedChoices<PoseSourceFilter>(
-        value: _poseSource,
-        options: const [
-          (PoseSourceFilter.all, 'category_all'),
-          (PoseSourceFilter.standard, 'filter_pose_standard'),
-          (PoseSourceFilter.deep, 'filter_pose_deep'),
-        ],
-        onChanged: (value) => setState(() => _poseSource = value),
-      ),
-      const SizedBox(height: 16),
-      _SectionLabel('filter_pose_category'.tr),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
+  Widget _buildAdultSwitch(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: context.tTheme.bgColorSecondaryContainer,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(
         children: [
-          _FilterChoiceButton(
-            key: const ValueKey('filter-pose-all'),
-            label: 'category_all'.tr,
-            selected: _poseCategories.isEmpty,
-            onPressed: () => setState(_poseCategories.clear),
-          ),
-          for (final option in const [
-            (PoseCategoryFilter.standing, 'filter_standing'),
-            (PoseCategoryFilter.sitting, 'filter_sitting'),
-            (PoseCategoryFilter.duo, 'filter_duo'),
-          ])
-            _FilterChoiceButton(
-              key: ValueKey('filter-pose-${option.$1.name}'),
-              label: option.$2.tr,
-              selected: _poseCategories.contains(option.$1),
-              onPressed: () =>
-                  setState(() => _toggleSet(_poseCategories, option.$1)),
+          Expanded(
+            child: Text(
+              'gallery_adult'.tr,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: context.tTheme.textColorPrimary),
             ),
+          ),
+          TSwitch(
+            key: const ValueKey('filter-adult-content'),
+            size: TSwitchSize.small,
+            value: _showAdultContent,
+            onChanged: (value) => setState(() => _showAdultContent = value),
+          ),
         ],
       ),
-    ],
+    ),
   );
 
-  Widget _buildOutfitFilters(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _SectionLabel('filter_outfit_gender'.tr),
-      const SizedBox(height: 8),
-      _SegmentedChoices<CatalogGender?>(
-        value: _outfitGender,
-        options: const [
-          (null, 'category_all'),
-          (CatalogGender.female, 'filter_female'),
-          (CatalogGender.male, 'filter_male'),
-        ],
-        onChanged: (value) => setState(() => _outfitGender = value),
-      ),
-      const SizedBox(height: 16),
-      _SectionLabel('filter_outfit_category'.tr),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          _FilterChoiceButton(
-            key: const ValueKey('filter-outfit-all'),
-            label: 'category_all'.tr,
-            selected: _outfitCategories.isEmpty,
-            onPressed: () => setState(_outfitCategories.clear),
+  Widget _buildFooter(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Row(
+      children: [
+        Expanded(
+          child: TButton(
+            size: TButtonSize.medium,
+            variant: TButtonVariant.outline,
+            onPressed: widget.onClose,
+            style: _footerButtonStyle(context, selected: false),
+            child: Text('common_cancel'.tr),
           ),
-          for (final option in const [
-            (OutfitCategoryFilter.spring, 'filter_spring'),
-            (OutfitCategoryFilter.summer, 'filter_summer'),
-            (OutfitCategoryFilter.autumn, 'filter_autumn'),
-            (OutfitCategoryFilter.winter, 'filter_winter'),
-            (OutfitCategoryFilter.underwear, 'filter_underwear'),
-            (OutfitCategoryFilter.party, 'filter_party'),
-            (OutfitCategoryFilter.swimwear, 'filter_swimwear'),
-            (OutfitCategoryFilter.sexy, 'filter_sexy'),
-          ])
-            _FilterChoiceButton(
-              key: ValueKey('filter-outfit-${option.$1.name}'),
-              label: option.$2.tr,
-              selected: _outfitCategories.contains(option.$1),
-              onPressed: () =>
-                  setState(() => _toggleSet(_outfitCategories, option.$1)),
-            ),
-        ],
-      ),
-    ],
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: TButton(
+            size: TButtonSize.medium,
+            variant: TButtonVariant.fill,
+            colorPreset: TButtonColorPreset.primary,
+            onPressed: _applyDraft,
+            style: _footerButtonStyle(context, selected: true),
+            child: Text('common_done'.tr),
+          ),
+        ),
+      ],
+    ),
   );
 
   void _resetDraft() {
     setState(() {
       if (_isPose) {
-        _poseSource = PoseSourceFilter.standard;
-        _poseCategories.clear();
+        _poseRender = PoseRenderFilter.model;
+        _poseLine = null;
+        _poseCategory = null;
+        _poseAngle = null;
+      } else if (_isPortrait) {
+        _portraitSection = null;
+        _portraitHairLength = null;
+        _portraitHairStyle = null;
+        _popularOnly = false;
       } else {
         _outfitGender = null;
         _outfitCategories.clear();
@@ -366,8 +544,17 @@ class _MaterialLibraryFilterPopoverState
     widget.controller.setAdultContentVisible(_showAdultContent);
     if (_isPose) {
       widget.controller.applyPoseFilter(
-        source: _poseSource,
-        categories: _poseCategories,
+        render: _poseRender,
+        line: _poseLine,
+        category: _poseCategory,
+        angle: _poseAngle,
+      );
+    } else if (_isPortrait) {
+      widget.controller.applyPortraitFilter(
+        section: _portraitSection,
+        hairLength: _portraitHairLength,
+        hairStyle: _portraitHairStyle,
+        popularOnly: _popularOnly,
       );
     } else {
       widget.controller.applyOutfitFilter(
@@ -376,6 +563,12 @@ class _MaterialLibraryFilterPopoverState
       );
     }
     widget.onClose();
+  }
+
+  String _optionLabel(LibraryFilterOption option) {
+    final isEnglish = Get.locale?.languageCode == 'en';
+    final label = isEnglish ? option.labelEn : option.labelZh;
+    return '$label (${option.count})';
   }
 
   void _toggleSet<T>(Set<T> values, T value) {
@@ -394,6 +587,40 @@ class _MaterialLibraryFilterPopoverState
         ? WidgetStatePropertyAll(context.tTheme.brandColor)
         : WidgetStatePropertyAll(Colors.transparent),
   );
+}
+
+class _ChoiceWrap extends StatelessWidget {
+  const _ChoiceWrap({
+    required this.options,
+    required this.selectedValue,
+    required this.keyPrefix,
+    required this.onPressed,
+  });
+
+  final List<LibraryFilterOption> options;
+  final String? selectedValue;
+  final String keyPrefix;
+  final ValueChanged<String?> onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final isEnglish = Get.locale?.languageCode == 'en';
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final option in options)
+          _FilterChoiceButton(
+            key: ValueKey('$keyPrefix-${option.value ?? 'all'}'),
+            label:
+                '${isEnglish ? option.labelEn : option.labelZh} (${option.count})',
+            selected: selectedValue == option.value,
+            isAdult: option.isAdult,
+            onPressed: () => onPressed(option.value),
+          ),
+      ],
+    );
+  }
 }
 
 class _SectionLabel extends StatelessWidget {
@@ -442,7 +669,7 @@ class _SegmentedChoices<T> extends StatelessWidget {
                 onPressed: () => onChanged(options[index].$1),
                 style: ButtonStyle(
                   minimumSize: const WidgetStatePropertyAll(
-                    Size.fromHeight(32),
+                    Size.fromHeight(38),
                   ),
                   padding: const WidgetStatePropertyAll(
                     EdgeInsets.symmetric(horizontal: 6),
@@ -463,7 +690,11 @@ class _SegmentedChoices<T> extends StatelessWidget {
                     ),
                   ),
                 ),
-                child: Text(options[index].$2.tr, maxLines: 1),
+                child: Text(
+                  options[index].$2,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
           ],
@@ -478,11 +709,13 @@ class _FilterChoiceButton extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onPressed,
+    this.isAdult = false,
     super.key,
   });
 
   final String label;
   final bool selected;
+  final bool isAdult;
   final VoidCallback onPressed;
 
   @override
@@ -520,6 +753,6 @@ class _FilterChoiceButton extends StatelessWidget {
       ),
       shape: const WidgetStatePropertyAll(StadiumBorder()),
     ),
-    child: Text(label, maxLines: 1),
+    child: Text(isAdult ? '$label · 18+' : label, maxLines: 1),
   );
 }

@@ -24,6 +24,9 @@ class OpenAiImagesAdapter extends DioProviderAdapter {
     required String prompt,
     required List<SelectedPhoto> photos,
   }) async {
+    final requestsTransparentBackground = _supportsTransparentBackground(
+      profile.model,
+    );
     final uri = endpoint(
       profile.baseUrl,
       photos.isEmpty ? 'images/generations' : 'images/edits',
@@ -39,6 +42,7 @@ class OpenAiImagesAdapter extends DioProviderAdapter {
           'size': '1024x1536',
           'n': 1,
           'output_format': 'png',
+          if (requestsTransparentBackground) 'background': 'transparent',
         },
         options: Options(headers: headers, responseType: ResponseType.json),
       );
@@ -47,7 +51,14 @@ class OpenAiImagesAdapter extends DioProviderAdapter {
       form.fields
         ..add(MapEntry('model', profile.model))
         ..add(MapEntry('prompt', prompt))
-        ..add(const MapEntry('size', '1024x1536'));
+        ..add(const MapEntry('size', '1024x1536'))
+        ..add(const MapEntry('output_format', 'png'))
+        ..add(
+          MapEntry(
+            'background',
+            requestsTransparentBackground ? 'transparent' : 'auto',
+          ),
+        );
       for (final (index, photo) in photos.take(4).indexed) {
         final extension = photo.mimeType.split('/').last;
         form.files.add(
@@ -69,4 +80,7 @@ class OpenAiImagesAdapter extends DioProviderAdapter {
     }
     return imageFromOpenAiStyleResponse(response.data);
   }
+
+  bool _supportsTransparentBackground(String model) =>
+      model.startsWith('gpt-image-') || model.startsWith('chatgpt-image-');
 }

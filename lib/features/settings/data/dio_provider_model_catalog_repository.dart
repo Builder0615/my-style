@@ -141,6 +141,10 @@ class DioProviderModelCatalogRepository
       ),
       ...?dto.modalities?.output.map((value) => value.toLowerCase()),
     };
+    final inputModalities = <String>{
+      ...?dto.architecture?.inputModalities.map((value) => value.toLowerCase()),
+      ...?dto.modalities?.input.map((value) => value.toLowerCase()),
+    };
     final methods = dto.supportedGenerationMethods
         .map((value) => value.toLowerCase())
         .toSet();
@@ -165,16 +169,35 @@ class DioProviderModelCatalogRepository
             !supportsVideoGeneration ||
         !supportsImageGeneration &&
             !supportsVideoGeneration &&
-            _isVerifiedTextModelId(providerId, id);
+            _isVerifiedTextModelId(id);
     final capabilities = <ProviderModelCapability>{
       if (supportsTextGeneration) ProviderModelCapability.text,
       if (supportsImageGeneration) ProviderModelCapability.image,
       if (supportsVideoGeneration) ProviderModelCapability.video,
     };
+    final inferredModel = ProviderModelConfig.inferred(
+      providerId: providerId,
+      id: id,
+      name: name,
+      capabilities: capabilities,
+    );
+    final inputCapabilities = <ProviderModelInputCapability>{
+      ...inferredModel.inputCapabilities,
+      if (inputModalities.any(
+        (value) =>
+            value == 'image' ||
+            value.startsWith('image/') ||
+            value.contains('vision'),
+      ))
+        ProviderModelInputCapability.image,
+    };
     return ProviderModel(
       id: id,
       name: name,
       capabilities: Set<ProviderModelCapability>.unmodifiable(capabilities),
+      inputCapabilities: Set<ProviderModelInputCapability>.unmodifiable(
+        inputCapabilities,
+      ),
     );
   }
 
@@ -202,7 +225,7 @@ class DioProviderModelCatalogRepository
     };
   }
 
-  bool _isVerifiedTextModelId(String providerId, String modelId) {
+  bool _isVerifiedTextModelId(String modelId) {
     final id = modelId.toLowerCase();
     final knownTextFamily =
         id.startsWith('gpt-') ||
@@ -220,18 +243,7 @@ class DioProviderModelCatalogRepository
         id.startsWith('o1') ||
         id.startsWith('o3') ||
         id.startsWith('o4');
-    return switch (providerId) {
-      'openai-images' ||
-      'google-gemini' ||
-      'anthropic-claude' => knownTextFamily,
-      'openrouter' ||
-      'opencode-go' ||
-      'aihubmix' ||
-      'siliconflow' ||
-      'together-ai' ||
-      'fireworks-ai' => knownTextFamily,
-      _ => false,
-    };
+    return knownTextFamily;
   }
 
   ProviderModelCatalogFailure _mapFailure(DioException error) {

@@ -1,5 +1,7 @@
-abstract interface class StudioPreferencesRepository {
-  Future<String?> readLastSelectedModelProfileId();
+import '../../settings/domain/model_selection.dart';
 
-  Future<void> saveLastSelectedModelProfileId(String profileId);
+abstract interface class StudioPreferencesRepository {
+  Future<ModelSelection?> readLastSelectedModel();
+
+  Future<void> saveLastSelectedModel(ModelSelection selection);
 }

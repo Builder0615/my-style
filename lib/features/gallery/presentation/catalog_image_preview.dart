@@ -11,7 +11,8 @@ Future<void> openCatalogAssetPreview(
   CatalogAsset asset, {
   int? initialIndex,
 }) async {
-  final sources = asset.angles.isEmpty
+  final angles = controller.anglesFor(asset);
+  final sources = angles.isEmpty
       ? [
           PoseWearRemoteImageSource(
             label: asset.title,
@@ -20,7 +21,7 @@ Future<void> openCatalogAssetPreview(
           ),
         ]
       : [
-          for (final angle in asset.angles)
+          for (final angle in angles)
             PoseWearRemoteImageSource(
               label: angle.title,
               loadPrimary: () => controller.loadImage(angle.imageUrl),
@@ -32,7 +33,7 @@ Future<void> openCatalogAssetPreview(
     images: sources,
     initialIndex:
         initialIndex ??
-        (asset.angles.isEmpty ? 0 : controller.selectedAngleIndexFor(asset)),
+        (angles.isEmpty ? 0 : controller.selectedAngleIndexFor(asset)),
   );
   if (!opened && context.mounted) {
     TToast.showText('gallery_image_error'.tr, context: context);

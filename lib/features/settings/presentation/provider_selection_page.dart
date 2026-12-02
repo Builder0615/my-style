@@ -28,17 +28,15 @@ class ProviderSelectionPage extends GetView<ProviderSettingsController> {
           padding: const EdgeInsetsDirectional.only(end: 8),
           child: HeroMode(
             enabled: !MotionTokens.shouldReduce(context),
-            child: Hero(
-              tag: ProviderSearchPage.heroTag,
-              child: PoseWearIconButton(
-                asset: Assets.icons.search,
-                semanticLabel: 'provider_search_action'.tr,
-                onPressed: () {
-                  controller.updateProviderSearch('');
-                  Get.toNamed<void>(AppRoutes.providerSearch);
-                },
-                color: context.tTheme.textColorPrimary,
-              ),
+            child: PoseWearIconButton(
+              asset: Assets.icons.search,
+              semanticLabel: 'provider_search_action'.tr,
+              heroTag: ProviderSearchPage.heroTag,
+              onPressed: () {
+                controller.updateProviderSearch('');
+                Get.toNamed<void>(AppRoutes.providerSearch);
+              },
+              color: context.tTheme.textColorPrimary,
             ),
           ),
         ),

@@ -1,7 +1,6 @@
 import 'package:get/get.dart';
 import 'package:tdesign_flutter/tdesign_flutter.dart';
 
-import '../../../core/design_system/posewear_icons.dart';
 import '../controllers/gallery_controller.dart';
 import '../data/catalog_asset.dart';
 import 'catalog_remote_image.dart';
@@ -11,7 +10,6 @@ class CatalogAssetCard extends GetView<GalleryController> {
     required this.asset,
     required this.onTap,
     this.onImageTap,
-    this.showFavorite = false,
     this.showCategoryTag = false,
     super.key,
   });
@@ -19,7 +17,6 @@ class CatalogAssetCard extends GetView<GalleryController> {
   final CatalogAsset asset;
   final VoidCallback onTap;
   final VoidCallback? onImageTap;
-  final bool showFavorite;
   final bool showCategoryTag;
 
   @override
@@ -36,24 +33,7 @@ class CatalogAssetCard extends GetView<GalleryController> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (asset.angles.isEmpty)
-                  CatalogRemoteImage(
-                    url: asset.thumbnailUrl,
-                    fallbackUrl: asset.imageUrl,
-                    fit: BoxFit.contain,
-                    onTap: onImageTap,
-                    semanticLabel: 'gallery_image_fullscreen'.tr,
-                  )
-                else
-                  Obx(
-                    () => CatalogRemoteImage(
-                      url: controller.thumbnailUrlFor(asset),
-                      fallbackUrl: controller.imageUrlFor(asset),
-                      fit: BoxFit.contain,
-                      onTap: onImageTap,
-                      semanticLabel: 'gallery_image_fullscreen'.tr,
-                    ),
-                  ),
+                _buildPrimaryImage(),
                 if (showCategoryTag)
                   Positioned(
                     left: 8,
@@ -66,41 +46,17 @@ class CatalogAssetCard extends GetView<GalleryController> {
                       needCloseIcon: false,
                     ),
                   ),
-                if (showFavorite)
-                  Positioned(
-                    right: 7,
-                    top: 7,
-                    child: Obx(() {
-                      final saved = controller.isFavorite(asset);
-                      return Semantics(
-                        button: true,
-                        selected: saved,
-                        label: saved
-                            ? 'gallery_remove_favorite'.tr
-                            : 'gallery_add_favorite'.tr,
-                        child: TButton(
-                          size: TButtonSize.small,
-                          shape: TButtonShape.circle,
-                          variant: TButtonVariant.fill,
-                          colorPreset: TButtonColorPreset.light,
-                          icon: PoseWearGlyph(
-                            saved
-                                ? Assets.icons.favoriteFilled
-                                : Assets.icons.favoriteEmpty,
-                            size: 16,
-                            color: saved
-                                ? context.tTheme.brandColor
-                                : context.tTheme.textColorPrimary,
-                          ),
-                          onPressed: () => controller.toggleFavorite(asset),
-                        ),
-                      );
-                    }),
-                  ),
               ],
             ),
           ),
-          if (asset.angles.length > 1) _AngleThumbnails(asset: asset),
+          if (asset.category == GalleryCategory.pose)
+            Obx(() {
+              final angles = controller.anglesFor(asset);
+              if (angles.length <= 1) return const SizedBox.shrink();
+              return _AngleThumbnails(asset: asset, angles: angles);
+            })
+          else if (asset.angles.length > 1)
+            _AngleThumbnails(asset: asset, angles: asset.angles),
           Padding(
             padding: const EdgeInsets.fromLTRB(11, 9, 11, 11),
             child: Column(
@@ -128,12 +84,39 @@ class CatalogAssetCard extends GetView<GalleryController> {
       ),
     ),
   );
+
+  Widget _buildPrimaryImage() {
+    if (asset.category != GalleryCategory.pose) {
+      return CatalogRemoteImage(
+        url: asset.thumbnailUrl,
+        fallbackUrl: asset.imageUrl,
+        fit: BoxFit.contain,
+        onTap: onImageTap,
+        semanticLabel: 'gallery_image_fullscreen'.tr,
+      );
+    }
+    return Obx(() {
+      final angles = controller.anglesFor(asset);
+      return CatalogRemoteImage(
+        url: angles.isEmpty
+            ? asset.thumbnailUrl
+            : controller.thumbnailUrlFor(asset),
+        fallbackUrl: angles.isEmpty
+            ? asset.imageUrl
+            : controller.imageUrlFor(asset),
+        fit: BoxFit.contain,
+        onTap: onImageTap,
+        semanticLabel: 'gallery_image_fullscreen'.tr,
+      );
+    });
+  }
 }
 
 class _AngleThumbnails extends GetView<GalleryController> {
-  const _AngleThumbnails({required this.asset});
+  const _AngleThumbnails({required this.asset, required this.angles});
 
   final CatalogAsset asset;
+  final List<CatalogAngle> angles;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -143,8 +126,7 @@ class _AngleThumbnails extends GetView<GalleryController> {
       const minimumWidth = 36.0;
       final availableWidth = constraints.maxWidth - horizontalPadding * 2;
       final contentWidth =
-          asset.angles.length * minimumWidth +
-          (asset.angles.length - 1) * separator;
+          angles.length * minimumWidth + (angles.length - 1) * separator;
       final needsHorizontalScroll = contentWidth > availableWidth;
 
       Widget thumbnail(int index, {required bool expand}) => Obx(() {
@@ -165,7 +147,7 @@ class _AngleThumbnails extends GetView<GalleryController> {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(7),
             child: CatalogRemoteImage(
-              url: asset.angles[index].thumbnailUrl,
+              url: angles[index].thumbnailUrl,
               fit: BoxFit.contain,
               loadingSize: 12,
             ),
@@ -174,7 +156,7 @@ class _AngleThumbnails extends GetView<GalleryController> {
         return Semantics(
           button: true,
           selected: selected,
-          label: asset.angles[index].title,
+          label: angles[index].title,
           child: Material(
             color: context.tTheme.bgColorSecondaryContainer,
             borderRadius: BorderRadius.circular(8),
@@ -199,20 +181,18 @@ class _AngleThumbnails extends GetView<GalleryController> {
           child: needsHorizontalScroll
               ? ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  itemCount: asset.angles.length,
+                  itemCount: angles.length,
                   separatorBuilder: (_, _) => const SizedBox(width: separator),
                   itemBuilder: (context, index) =>
                       thumbnail(index, expand: false),
                 )
               : Row(
                   children: [
-                    for (var index = 0; index < asset.angles.length; index++)
+                    for (var index = 0; index < angles.length; index++)
                       Expanded(
                         child: Padding(
                           padding: EdgeInsetsDirectional.only(
-                            end: index == asset.angles.length - 1
-                                ? 0
-                                : separator,
+                            end: index == angles.length - 1 ? 0 : separator,
                           ),
                           child: thumbnail(index, expand: true),
                         ),

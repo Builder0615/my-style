@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:dio/dio.dart';
 import 'package:dio_cache_interceptor/dio_cache_interceptor.dart';
@@ -6,22 +8,23 @@ import 'package:logger/logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/providers/generation_gateway.dart';
+import '../platform/native_cutout_background_removal_service.dart';
 import '../platform/device_result_export_repository.dart';
 import '../../features/settings/data/dio_provider_model_catalog_repository.dart';
+import '../../features/settings/data/shared_preferences_model_routing_repository.dart';
 import '../../data/providers/photo_repository.dart';
 import '../../data/providers/provider_repository.dart';
 import '../../core/logging/dio_log_interceptor.dart';
 import '../../features/gallery/controllers/gallery_controller.dart';
 import '../../features/gallery/data/ai_costume_catalog_repository.dart';
 import '../../features/gallery/data/combined_catalog_repository.dart';
-import '../../features/gallery/data/local_inspiration_repository.dart';
-import '../../features/gallery/data/local_catalog_state_repository.dart';
 import '../../features/gallery/data/posewear_catalog_repository.dart';
 import '../../features/home/controllers/home_controller.dart';
 import '../../features/settings/domain/appearance_repository.dart';
 import '../../features/settings/controllers/provider_settings_controller.dart';
 import '../../features/studio/controllers/studio_controller.dart';
 import '../../features/studio/data/shared_preferences_studio_preferences_repository.dart';
+import '../../features/studio/domain/background_removal_service.dart';
 import '../../features/studio/domain/result_export_repository.dart';
 
 class PoseWearBindings extends Bindings {
@@ -43,6 +46,9 @@ class PoseWearBindings extends Bindings {
       preferences: preferences,
       secureStorage: secureStorage,
     );
+    final modelRoutingRepository = SharedPreferencesModelRoutingRepository(
+      preferences,
+    );
     final providerModelDio = Dio(
       BaseOptions(
         connectTimeout: const Duration(seconds: 20),
@@ -57,6 +63,7 @@ class PoseWearBindings extends Bindings {
         dio: providerModelDio,
         logger: logger,
       ),
+      modelRoutingRepository: modelRoutingRepository,
       onProfilesChanged: () =>
           galleryController.handleProviderConfigurationChanged(),
     );
@@ -102,19 +109,17 @@ class PoseWearBindings extends Bindings {
       imageRepository: poseWearCatalogRepository,
       logger: logger,
     );
-    final catalogStateRepository = SharedPreferencesCatalogStateRepository(
-      preferences,
-    );
-    final inspirationRepository = LocalInspirationRepository(
-      preferences,
+    final backgroundRemovalService = NativeCutoutBackgroundRemovalService(
       logger,
     );
+    unawaited(backgroundRemovalService.warmUp());
     galleryController = GalleryController(
       catalogRepository: catalogRepository,
-      stateRepository: catalogStateRepository,
-      inspirationRepository: inspirationRepository,
       providerRepository: providerRepository,
       generationGateway: generationGateway,
+      providerSettings: providerSettings,
+      promptOptimizationGateway: generationGateway,
+      backgroundRemovalService: backgroundRemovalService,
       logger: logger,
     );
     final studioPreferencesRepository =
@@ -127,11 +132,11 @@ class PoseWearBindings extends Bindings {
     Get.put<HomeController>(HomeController(), permanent: true);
     Get.put<GalleryController>(galleryController, permanent: true);
     Get.put<PhotoRepository>(photoRepository, permanent: true);
-    Get.put<GenerationGateway>(generationGateway, permanent: true);
-    Get.put<ResultRepository>(
-      LocalResultRepository(logger, preferences),
+    Get.put<BackgroundRemovalService>(
+      backgroundRemovalService,
       permanent: true,
     );
+    Get.put<GenerationGateway>(generationGateway, permanent: true);
     Get.put<ResultExportRepository>(
       DeviceResultExportRepository(logger),
       permanent: true,
@@ -140,10 +145,11 @@ class PoseWearBindings extends Bindings {
       StudioController(
         generationGateway: generationGateway,
         photoRepository: photoRepository,
-        resultRepository: Get.find<ResultRepository>(),
         resultExportRepository: Get.find<ResultExportRepository>(),
         preferencesRepository: studioPreferencesRepository,
         providerSettings: providerSettings,
+        promptOptimizationGateway: generationGateway,
+        backgroundRemovalService: backgroundRemovalService,
         logger: logger,
       ),
       permanent: true,

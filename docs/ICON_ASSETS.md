@@ -5,9 +5,9 @@ PoseWear 的所有 UI 与原生应用图标均由内置 `image_gen` 工具绘制
 ## 生成来源与共同风格
 
 - 工具：Codex 内置 `image_gen`（imagegen 技能）；未使用 CLI/API 模式。
-- 日期：首批图标 2026-11-23；App Icon 自适应安全区版本、问号占位图、灵感缺省插画、试穿入口插画、“我的”导航图和素材筛选图 2026-11-24；三个素材分类缺省插画、收藏空心/实心图和全屏入口图 2026-11-25。
+- 日期：首批图标 2026-11-23；App Icon 自适应安全区版本、问号占位图、灵感缺省插画、试穿入口插画和素材筛选图 2026-11-24；三个素材分类缺省插画、全屏入口图、灵感轮播箭头及两枚灵感操作图 2026-11-25。“我的”导航图、收藏、浏览历史和提示词组合图稿已随对应功能或页面删除。
 - 来源与作者：在本任务中为 PoseWear 生成，无外部素材或第三方图标库。
-- UI 图标 prompt 共性：单个、居中、透明画布、TDesign 风格、适合手机小尺寸阅读；常规单色图标用白色轮廓或剪影并按主题着色。问号占位图保留柔和蓝色圆环和问号，不做主题染色；灵感缺省插画与试穿入口是复杂的全彩图稿，不做单色染色；“我的”导航图使用居中的简洁轮廓并保持四周留白对称。每项使用下表中的独立 subject 方向。
+- UI 图标 prompt 共性：单个、居中、透明画布、TDesign 风格、适合手机小尺寸阅读；常规单色图标用白色轮廓或剪影并按主题着色。问号占位图保留柔和蓝色圆环和问号，不做主题染色；灵感缺省插画与试穿入口是复杂的全彩图稿，不做单色染色。主设置 Tab 复用 `settings.webp`，不再维护“我的”导航图。每项使用下表中的独立 subject 方向。
 - 应用标志：基于既有黑底白色女性侧脸与肩胸剪影，用 imagegen 调整主体比例，让头发、脸、耳饰、肩部和上半身完整收在画布内；黑色背景覆盖到画布边缘，不添加文字或装饰。
 - 强引用：Dart UI 资源由 FlutterGen 的 `Assets.icons.*` 与 `PoseWearGlyph`/`PoseWearBrandMark` 引用；Android manifest 的 `@mipmap/ic_launcher` 在 API 26 及以上解析为 adaptive icon，旧版使用 WebP；iOS AppIcon 由 `Contents.json` 静态引用。
 - 生成工具：`flutter_gen_runner`（MIT，开发依赖）与 `build_runner`（BSD-3-Clause，开发依赖）；两者仅在开发时生成 Dart 引用，不进入应用运行时，也不绘制或修改图稿。新增/替换资产后运行 `dart run build_runner build`。FlutterGen 按资源名提供具名 `AssetGenImage` getter，避免手写路径字符串。
@@ -15,6 +15,8 @@ PoseWear 的所有 UI 与原生应用图标均由内置 `image_gen` 工具绘制
 ## 服务商品牌 Logo
 
 供应商选择页应显示对应厂商、聚合平台或网关的品牌 Logo，避免用通用两字母占位。品牌 Logo 与本项目绘制的通用 UI 图标分开管理：使用可核实来源的官方 SVG/WebP 资源，不通过 imagegen 重绘商标；逐项记录 source URL、作者/权利方、许可和署名要求。资源放入本地目录并通过 FlutterGen 生成强类型引用，界面不得使用字体图标、Unicode 字符或远程 Logo URL。当前 `design/服务商选择.png` 中的标记仅供排版示意，不等同官方 Logo。
+
+各文件的来源、许可、商标限制和待核验项统一记录在 [第三方许可清单](../THIRD_PARTY_NOTICES.md)。图标库许可不授予商标权；未完成逐项核验的 Logo 不得直接用于公开发布。
 
 | 资源 | 独立 subject prompt |
 |---|---|
@@ -33,6 +35,12 @@ PoseWear 的所有 UI 与原生应用图标均由内置 `image_gen` 工具绘制
 | `info.webp` | 圆圈内的小写 i，圆点和竖线居中。 |
 | `shield.webp` | 对称盾牌内含对勾。 |
 | `settings.webp` | 六齿圆角齿轮和中央开口。 |
+| `theme_mode.webp` | 圆角设备轮廓内的太阳与月牙组合，用于主题设置入口。 |
+| `theme_preview_system.webp` | 浅色与深色半区并置的窗口缩略图，用于“跟随系统”主题选项。 |
+| `theme_preview_light.webp` | 浅蓝窗口、深色标题点和蓝色内容条的浅色主题缩略图。 |
+| `theme_preview_dark.webp` | 深蓝窗口、浅色标题点和蓝色内容条的深色主题缩略图。 |
+| `language.webp` | 线描地球与双语对话气泡组合，用于语言设置入口和语言弹层头部。 |
+| `ai_support.webp` | 芯片、网络节点与连接小圆的紧凑组合，用于 AI 支持入口。 |
 | `link.webp` | 两个对角交叠的圆角链环。 |
 | `check.webp` | 一笔短左下段接长右上段的对勾。 |
 | `add.webp` | 两条等宽圆角直线组成的加号。 |
@@ -47,11 +55,12 @@ PoseWear 的所有 UI 与原生应用图标均由内置 `image_gen` 工具绘制
 | `library_empty_pose.webp` | 透明背景的复杂姿势缺省插画：白色人台、多层动作残影、简洁地面阴影和少量蓝色编辑标记；主体完整居中，以 `PoseWearArtwork` 在素材库姿势 Tab 的 216 dp 容器中全彩显示。 |
 | `library_empty_outfit.webp` | 透明背景的复杂服装缺省插画：蓝色礼服、服装裁切卡、布料样本与少量闪光；主体完整居中，以 `PoseWearArtwork` 在素材库服装 Tab 的 216 dp 容器中全彩显示。 |
 | `library_empty_portrait.webp` | 透明背景的复杂人像缺省插画：蓝发女性胸像与淡紫丝质披肩，柔和高光、简洁编辑构图；主体完整居中，以 `PoseWearArtwork` 在素材库人像 Tab 的 216 dp 容器中全彩显示。 |
-| `favorite_empty.webp` | 透明背景的白色空心心形，圆润轮廓带细窄缝线式内线细节；运行时以 `PoseWearGlyph` 按主题色着色，用于未收藏。 |
-| `favorite_filled.webp` | 透明背景的白色实心心形，保留清晰边缘与轻微负形细节；运行时以 `PoseWearGlyph` 按品牌色着色，用于已收藏。 |
 | `fullscreen.webp` | 透明背景的白色全屏图标：四个圆角角框围合中心镜头/焦点标记，轮廓比系统图标更精致；运行时以 `PoseWearGlyph` 按 TDesign 文字色着色，用于素材详情媒体区。 |
+| `carousel_previous.webp` | 透明背景的白色左向折角箭头，圆角描边、比例接近 iOS 轮播控制，居中并保留充足透明边缘；用于灵感主图左侧 44 dp 圆形按钮。 |
+| `carousel_next.webp` | 透明背景的白色右向折角箭头，与上一枚采用相同线宽、圆角和视觉尺寸；用于灵感主图右侧 44 dp 圆形按钮。 |
+| `inspiration_try_on.webp` | 透明背景的复杂白色线描插画：礼服衣架、全身镜和少量闪光，表达“用这套搭配试穿”；在主题色按钮中与文字按共同内容行垂直居中。 |
+| `inspiration_regenerate.webp` | 透明背景的复杂白色线描插画：首尾相连的循环箭头环绕两套服装卡并带少量闪光，表达“再生成一套”；在描边按钮中与文字按共同内容行垂直居中。 |
 | `try_on_entry.webp` | 复杂的透明背景穿搭插画：蓝色礼服置于衣架上，配全身镜与小型闪光，传达“试穿/搭配”入口；用于 56×56 圆形按钮中的 38×38 图像盒，`PoseWearArtwork` 居中显示且不做主题着色。 |
-| `nav_my.webp` | 透明底的单色人物头像/肩部轮廓，主体在画布中水平、垂直居中且左右留白均衡；通过 `PoseWearGlyph` 按 TDesign 当前文字色着色，与“我的”标签组成垂直导航项。 |
 
 ## 平台图标
 

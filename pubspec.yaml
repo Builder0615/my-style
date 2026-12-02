@@ -1,7 +1,7 @@
 name: posewear
 description: "My Style outfit inspiration and AI try-on for Android and iOS."
 publish_to: 'none'
-version: 0.0.1+1
+version: 0.0.2+2
 
 environment:
   sdk: ^3.13.5
@@ -19,6 +19,7 @@ dependencies:
   get: ^4.7.3
   image_picker: ^1.2.4
   logger: ^2.8.0
+  native_cutout: ^0.4.0
   path_provider: ^2.1.6
   shared_preferences: ^2.5.6
   tdesign_flutter: ^1.1.0

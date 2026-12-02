@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../../../features/gallery/presentation/gallery_detail_page.dart';
 import '../../../features/gallery/presentation/gallery_search_page.dart';
 import '../../../features/home/presentation/home_shell.dart';
+import '../../../features/settings/presentation/ai_support_settings_page.dart';
 import '../../../features/settings/presentation/custom_provider_page.dart';
 import '../../../features/settings/presentation/provider_editor_page.dart';
 import '../../../features/settings/presentation/provider_search_page.dart';
@@ -15,6 +16,13 @@ import 'app_routes.dart';
 abstract final class AppPages {
   static final pages = <GetPage<dynamic>>[
     GetPage(name: AppRoutes.home, page: () => const HomeShellPage()),
+    GetPage(
+      name: AppRoutes.settingsAi,
+      page: () => const AiSupportSettingsPage(),
+      transition: Transition.rightToLeft,
+      transitionDuration: MotionTokens.routeEnterDuration,
+      curve: MotionTokens.routeCurve,
+    ),
     GetPage(
       name: AppRoutes.studio,
       page: () => const StudioPage(),

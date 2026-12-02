@@ -6,7 +6,9 @@ import 'posewear_icons.dart';
 ///
 /// TInput uses 16 dp of vertical padding by default. The fixed 48 dp suffix
 /// slot gives the editor a full-height row, so zero padding centers it without
-/// clipping and keeps the clear target stable while typing.
+/// clipping and keeps the clear target stable while typing. Only the 20 dp
+/// search glyph participates in the route Hero transition so the input itself
+/// receives its final AppBar width on the destination route's first frame.
 class PoseWearSearchField extends StatelessWidget {
   const PoseWearSearchField({
     required this.controller,
@@ -29,6 +31,10 @@ class PoseWearSearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final searchGlyph = PoseWearGlyph(
+      Assets.icons.search,
+      color: context.tTheme.textColorSecondary,
+    );
     final field = Material(
       type: MaterialType.transparency,
       child: AnimatedBuilder(
@@ -64,10 +70,15 @@ class PoseWearSearchField extends StatelessWidget {
                   inputAction: TextInputAction.search,
                   prefix: Padding(
                     padding: const EdgeInsetsDirectional.only(start: 12),
-                    child: PoseWearGlyph(
-                      Assets.icons.search,
-                      color: context.tTheme.textColorSecondary,
-                    ),
+                    child: heroEnabled
+                        ? Hero(
+                            key: const ValueKey(
+                              'posewear-search-field-hero-icon',
+                            ),
+                            tag: heroTag,
+                            child: searchGlyph,
+                          )
+                        : searchGlyph,
                   ),
                   suffix: SizedBox.square(dimension: 48, child: suffix),
                   onChanged: onChanged,
@@ -80,8 +91,7 @@ class PoseWearSearchField extends StatelessWidget {
         ),
       ),
     );
-    if (!heroEnabled) return field;
-    return Hero(tag: heroTag, child: field);
+    return field;
   }
 
   ThemeData _compactInputTheme(BuildContext context) {

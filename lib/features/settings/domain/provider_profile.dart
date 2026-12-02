@@ -22,13 +22,14 @@ abstract class ProviderProfile with _$ProviderProfile {
     @Default(false) bool supportsImageGeneration,
     @Default(<ProviderModelCapability>[])
     List<ProviderModelCapability> modelCapabilities,
+    @Default(<ProviderModelConfig>[]) List<ProviderModelConfig> enabledModels,
   }) = _ProviderProfile;
 
   factory ProviderProfile.fromJson(Map<String, Object?> json) =>
       _$ProviderProfileFromJson(_withLegacyDefaults(json));
 
   bool get hasRequiredConfiguration =>
-      hasApiKey && model.trim().isNotEmpty && _isValidEndpoint;
+      hasApiKey && effectiveEnabledModels.isNotEmpty && _isValidEndpoint;
 
   bool get modelSupportsImageGeneration =>
       modelCapabilities.contains(ProviderModelCapability.image);
@@ -43,10 +44,34 @@ abstract class ProviderProfile with _$ProviderProfile {
         : const [];
   }
 
+  List<ProviderModelConfig> get effectiveEnabledModels {
+    if (enabledModels.isNotEmpty) return enabledModels;
+    if (model.trim().isEmpty) return const [];
+    return [
+      ProviderModelConfig.inferred(
+        providerId: providerId,
+        id: model,
+        capabilities: Set<ProviderModelCapability>.from(
+          effectiveModelCapabilities,
+        ),
+      ),
+    ];
+  }
+
+  bool get hasEnabledImageModel =>
+      effectiveEnabledModels.any((item) => item.supportsImageGeneration);
+
+  bool get hasEnabledTextModel =>
+      effectiveEnabledModels.any((item) => item.supportsTextGeneration);
+
+  bool get hasVisionTextModel => effectiveEnabledModels.any(
+    (item) => item.supportsTextGeneration && item.supportsImageInput,
+  );
+
   bool get isReady =>
       supportsImageGeneration &&
       hasRequiredConfiguration &&
-      (modelCapabilities.isEmpty || modelSupportsImageGeneration);
+      hasEnabledImageModel;
 
   bool get _isValidEndpoint {
     final uri = Uri.tryParse(baseUrl.trim());
@@ -66,6 +91,7 @@ abstract class ProviderProfile with _$ProviderProfile {
           'supportsImageGeneration': _legacyVerifiedProviderIds.contains(
             json['providerId'],
           ),
+        if (!json.containsKey('enabledModels')) 'enabledModels': const [],
       };
 
   static const _legacyVerifiedProviderIds = {

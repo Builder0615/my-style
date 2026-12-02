@@ -5,6 +5,9 @@ import 'package:get/get.dart';
 import 'package:logger/logger.dart';
 
 import '../../../data/providers/provider_catalog.dart';
+import '../domain/model_routing_preferences.dart';
+import '../domain/model_routing_repository.dart';
+import '../domain/model_selection.dart';
 import '../domain/provider_model.dart';
 import '../domain/provider_profile.dart';
 import '../domain/provider_repository.dart';
@@ -14,15 +17,20 @@ class ProviderSettingsController extends GetxController {
     this._repository,
     this._logger, {
     this._modelCatalogRepository,
+    this._modelRoutingRepository,
     this._onProfilesChanged,
   });
 
   final ProviderRepository _repository;
   final Logger _logger;
   final ProviderModelCatalogRepository? _modelCatalogRepository;
+  final ModelRoutingRepository? _modelRoutingRepository;
   final Future<void> Function()? _onProfilesChanged;
   final profiles = <ProviderProfile>[].obs;
   final modelOptions = <ProviderModel>[].obs;
+  final defaultTextModel = Rxn<ModelSelection>();
+  final defaultImageModel = Rxn<ModelSelection>();
+  final optimizePromptWithTextModel = false.obs;
   final isLoading = false.obs;
   final isFetchingModels = false.obs;
   final modelFetchError = ''.obs;
@@ -32,6 +40,51 @@ class ProviderSettingsController extends GetxController {
   String? _modelOptionsProfileId;
 
   String? get modelOptionsProfileId => _modelOptionsProfileId;
+
+  List<ProviderModelTarget> get allEnabledModels => [
+    for (final profile in profiles)
+      for (final model in profile.effectiveEnabledModels)
+        ProviderModelTarget(profile: profile, model: model),
+  ];
+
+  List<ProviderModelTarget> get enabledImageModels => allEnabledModels
+      .where(
+        (target) =>
+            target.profile.supportsImageGeneration &&
+            target.model.supportsImageGeneration,
+      )
+      .toList(growable: false);
+
+  List<ProviderModelTarget> get enabledTextModels => allEnabledModels
+      .where((target) => target.model.supportsTextGeneration)
+      .toList(growable: false);
+
+  List<ProviderModelTarget> get readyImageModels => enabledImageModels
+      .where((target) => target.profile.hasRequiredConfiguration)
+      .toList(growable: false);
+
+  List<ProviderModelTarget> get visionTextModels => enabledTextModels
+      .where(
+        (target) =>
+            target.profile.hasRequiredConfiguration &&
+            target.supportsImageInput,
+      )
+      .toList(growable: false);
+
+  ProviderModelTarget? get defaultTextTarget =>
+      _targetFor(defaultTextModel.value);
+
+  ProviderModelTarget? get defaultImageTarget =>
+      _targetFor(defaultImageModel.value);
+
+  bool get isPromptOptimizationActive {
+    final target = defaultTextTarget;
+    return optimizePromptWithTextModel.value &&
+        target != null &&
+        target.profile.hasRequiredConfiguration &&
+        target.supportsTextGeneration &&
+        target.supportsImageInput;
+  }
 
   List<ProviderPreset> get filteredPresets {
     final query = providerSearchText.value.trim().toLowerCase();
@@ -70,6 +123,7 @@ class ProviderSettingsController extends GetxController {
     try {
       final loadedProfiles = await _repository.loadProfiles();
       profiles.assignAll(loadedProfiles);
+      await _loadAndReconcileRouting();
       _logger.d(
         () =>
             '[ProviderSettingsController] Provider profiles loaded count=${loadedProfiles.length}',
@@ -148,6 +202,54 @@ class ProviderSettingsController extends GetxController {
     }
   }
 
+  Future<void> setDefaultTextModel(ModelSelection? selection) async {
+    final target = _targetFor(selection);
+    if (selection != null && target?.supportsTextGeneration != true) return;
+    defaultTextModel.value = selection;
+    if (optimizePromptWithTextModel.value &&
+        target?.supportsImageInput != true) {
+      optimizePromptWithTextModel.value = false;
+    }
+    await _saveRouting();
+    await _notifyProfilesChanged();
+    _logger.i(
+      () =>
+          '[ProviderSettingsController] Default text model changed provider=${selection?.profileId ?? 'none'} model=${selection?.modelId ?? 'none'}',
+    );
+  }
+
+  Future<void> setDefaultImageModel(ModelSelection? selection) async {
+    final target = _targetFor(selection);
+    if (selection != null &&
+        (target?.profile.supportsImageGeneration != true ||
+            target?.supportsImageGeneration != true)) {
+      return;
+    }
+    defaultImageModel.value = selection;
+    await _saveRouting();
+    await _notifyProfilesChanged();
+    _logger.i(
+      () =>
+          '[ProviderSettingsController] Default image model changed provider=${selection?.profileId ?? 'none'} model=${selection?.modelId ?? 'none'}',
+    );
+  }
+
+  Future<void> setPromptOptimizationEnabled(bool enabled) async {
+    final target = defaultTextTarget;
+    final canEnable =
+        target != null &&
+        target.profile.hasRequiredConfiguration &&
+        target.supportsTextGeneration &&
+        target.supportsImageInput;
+    optimizePromptWithTextModel.value = enabled && canEnable;
+    await _saveRouting();
+    await _notifyProfilesChanged();
+    _logger.i(
+      () =>
+          '[ProviderSettingsController] Prompt optimization changed enabled=${optimizePromptWithTextModel.value}',
+    );
+  }
+
   Future<void> deleteProfile(ProviderProfile profile) async {
     try {
       await _repository.deleteProfile(profile);
@@ -207,8 +309,6 @@ class ProviderSettingsController extends GetxController {
       );
       if (visibleModels.isEmpty) {
         modelFetchError.value = 'provider_model_list_empty';
-      } else if (profile.supportsImageGeneration && imageModels.isEmpty) {
-        modelFetchError.value = 'provider_model_no_image_results';
       }
     } on ProviderModelCatalogException catch (error) {
       modelFetchError.value = switch (error.failure) {
@@ -244,6 +344,10 @@ class ProviderSettingsController extends GetxController {
 
   Future<void> _reloadAndNotify() async {
     await load();
+    await _notifyProfilesChanged();
+  }
+
+  Future<void> _notifyProfilesChanged() async {
     final notify = _onProfilesChanged;
     if (notify == null) return;
     try {
@@ -254,6 +358,107 @@ class ProviderSettingsController extends GetxController {
             '[ProviderSettingsController] Provider change listener failed error=${error.runtimeType}',
       );
     }
+  }
+
+  ProviderModelTarget? _targetFor(ModelSelection? selection) {
+    if (selection == null) return null;
+    for (final target in allEnabledModels) {
+      if (target.selection == selection) return target;
+    }
+    return null;
+  }
+
+  Future<void> _loadAndReconcileRouting() async {
+    final repository = _modelRoutingRepository;
+    if (repository == null) {
+      _applyFallbackDefaults();
+      return;
+    }
+    final preferences = await repository.load();
+    defaultTextModel.value = _validTextSelection(preferences.defaultTextModel);
+    defaultImageModel.value = _validImageSelection(
+      preferences.defaultImageModel,
+    );
+    optimizePromptWithTextModel.value = preferences.optimizePromptWithTextModel;
+    _applyFallbackDefaults();
+    final reconciled = ModelRoutingPreferences(
+      defaultTextModel: defaultTextModel.value,
+      defaultImageModel: defaultImageModel.value,
+      optimizePromptWithTextModel: optimizePromptWithTextModel.value,
+    );
+    if (reconciled != preferences) {
+      await repository.save(reconciled);
+    }
+  }
+
+  void _applyFallbackDefaults() {
+    final readyImageTarget = readyImageModels.isEmpty
+        ? null
+        : readyImageModels.first;
+    defaultImageModel.value =
+        _validImageSelection(defaultImageModel.value) ??
+        readyImageTarget?.selection ??
+        (enabledImageModels.isEmpty
+            ? null
+            : enabledImageModels.first.selection);
+    final textModels = enabledTextModels;
+    final readyTextModels = textModels
+        .where((target) => target.profile.hasRequiredConfiguration)
+        .toList(growable: false);
+    final selectableTextModels = readyTextModels.isEmpty
+        ? textModels
+        : readyTextModels;
+    final imageAwareTextModels = selectableTextModels
+        .where(
+          (target) =>
+              target.profile.hasRequiredConfiguration &&
+              target.supportsImageInput,
+        )
+        .toList(growable: false);
+    final preferredText = optimizePromptWithTextModel.value
+        ? (imageAwareTextModels.isEmpty ? null : imageAwareTextModels.first)
+        : (selectableTextModels.isEmpty ? null : selectableTextModels.first);
+    defaultTextModel.value =
+        _validTextSelection(defaultTextModel.value) ??
+        preferredText?.selection ??
+        (selectableTextModels.isEmpty
+            ? null
+            : selectableTextModels.first.selection);
+    final activeTextTarget = defaultTextTarget;
+    if (optimizePromptWithTextModel.value &&
+        (activeTextTarget == null ||
+            !activeTextTarget.profile.hasRequiredConfiguration ||
+            !activeTextTarget.supportsImageInput)) {
+      optimizePromptWithTextModel.value = false;
+    }
+  }
+
+  ModelSelection? _validImageSelection(ModelSelection? selection) {
+    final target = _targetFor(selection);
+    if (target == null ||
+        !target.profile.supportsImageGeneration ||
+        !target.model.supportsImageGeneration) {
+      return null;
+    }
+    return target.selection;
+  }
+
+  ModelSelection? _validTextSelection(ModelSelection? selection) {
+    final target = _targetFor(selection);
+    if (target == null || !target.model.supportsTextGeneration) return null;
+    return target.selection;
+  }
+
+  Future<void> _saveRouting() async {
+    final repository = _modelRoutingRepository;
+    if (repository == null) return;
+    await repository.save(
+      ModelRoutingPreferences(
+        defaultTextModel: defaultTextModel.value,
+        defaultImageModel: defaultImageModel.value,
+        optimizePromptWithTextModel: optimizePromptWithTextModel.value,
+      ),
+    );
   }
 
   @override

@@ -90,6 +90,11 @@ Map<String, dynamic> _$ProviderModelModalitiesDtoToJson(
 _ProviderModelArchitectureDto _$ProviderModelArchitectureDtoFromJson(
   Map<String, dynamic> json,
 ) => _ProviderModelArchitectureDto(
+  inputModalities:
+      (json['input_modalities'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const <String>[],
   outputModalities:
       (json['output_modalities'] as List<dynamic>?)
           ?.map((e) => e as String)
@@ -99,4 +104,7 @@ _ProviderModelArchitectureDto _$ProviderModelArchitectureDtoFromJson(
 
 Map<String, dynamic> _$ProviderModelArchitectureDtoToJson(
   _ProviderModelArchitectureDto instance,
-) => <String, dynamic>{'output_modalities': instance.outputModalities};
+) => <String, dynamic>{
+  'input_modalities': instance.inputModalities,
+  'output_modalities': instance.outputModalities,
+};

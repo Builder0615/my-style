@@ -288,18 +288,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(modelCatalog.receivedApiKey, 'demo');
-    expect(find.text('选择模型'), findsOneWidget);
-    await tester.tap(find.text('选择模型'));
+    expect(find.text('选择启用模型'), findsOneWidget);
+    await tester.tap(find.text('选择启用模型'));
     await tester.pumpAndSettle();
     expect(find.text('Studio Image'), findsOneWidget);
     expect(find.text('图片'), findsOneWidget);
     await tester.tap(find.text('Studio Image'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('启用所选模型'));
+    await tester.pumpAndSettle();
 
-    expect(
-      tester.widget<EditableText>(fields.at(2)).controller.text,
-      'gpt-image-test',
-    );
+    expect(find.text('gpt-image-test'), findsOneWidget);
+    expect(find.text('已启用 1 个模型'), findsOneWidget);
     expect(tester.takeException(), isNull);
     Get.reset();
   });
@@ -327,6 +327,7 @@ void main() {
         id: 'text-model',
         name: 'Text Studio',
         capabilities: {ProviderModelCapability.text},
+        inputCapabilities: {ProviderModelInputCapability.image},
       ),
       ProviderModel(
         id: 'image-model',
@@ -367,7 +368,7 @@ void main() {
     await tester.enterText(fields.at(1), 'demo');
     await tester.testTextInput.receiveAction(TextInputAction.next);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('选择模型'));
+    await tester.tap(find.text('选择启用模型'));
     await tester.pumpAndSettle();
 
     expect(find.text('Text Studio'), findsOneWidget);
@@ -377,7 +378,15 @@ void main() {
     expect(find.text('文本'), findsOneWidget);
     expect(find.text('图片'), findsOneWidget);
     expect(find.text('视频'), findsOneWidget);
+    expect(find.text('识图'), findsOneWidget);
     expect(find.text('能力未声明'), findsOneWidget);
+    await tester.tap(find.text('Text Studio'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Image Studio'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('启用所选模型'));
+    await tester.pumpAndSettle();
+    expect(find.text('已启用 2 个模型'), findsOneWidget);
     expect(tester.takeException(), isNull);
     Get.reset();
   });

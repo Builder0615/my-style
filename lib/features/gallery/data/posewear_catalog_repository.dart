@@ -56,20 +56,29 @@ class PoseWearCatalogRepository implements CatalogRepository {
       throw const FormatException('Catalog data manifests were not found.');
     }
 
-    final entries = await Future.wait(
+    final payloads = await Future.wait(
       manifests.entries.map((entry) async {
         final response = await _dio.get<Object?>(
           _site.resolve(entry.value).toString(),
           options: Options(responseType: ResponseType.json),
         );
-        return _readItems(
-          entry.key,
-          _itemsFromResponse(response.data),
-          assetBase,
-        );
+        return (name: entry.key, items: _itemsFromResponse(response.data));
       }),
     );
-    return entries.expand((items) => items).toList(growable: false);
+    final itemsByName = {
+      for (final payload in payloads) payload.name: payload.items,
+    };
+    final result = <CatalogAsset>[
+      ..._readPoseAssets(
+        itemsByName['poses'] ?? const [],
+        itemsByName['depths'] ?? const [],
+        assetBase,
+      ),
+      for (final payload in payloads)
+        if (payload.name != 'poses' && payload.name != 'depths')
+          ..._readItems(payload.name, payload.items, assetBase),
+    ];
+    return result;
   }
 
   @override
@@ -146,14 +155,12 @@ class PoseWearCatalogRepository implements CatalogRepository {
               ),
             ),
       ];
-      final isPose =
-          kind == GalleryCategory.pose || kind == GalleryCategory.deepPose;
-      final thumbnailPath = isPose
-          ? (angles.isEmpty ? null : angles.first.thumbnailUrl)
-          : item.thumbnail;
-      final imagePath = isPose
-          ? (angles.isEmpty ? null : angles.first.imageUrl)
-          : _firstNonEmpty([item.mediumImage, item.image, item.thumbnail]);
+      final thumbnailPath = item.thumbnail;
+      final imagePath = _firstNonEmpty([
+        item.mediumImage,
+        item.image,
+        item.thumbnail,
+      ]);
       if (thumbnailPath == null || imagePath == null) continue;
 
       final titleZh =
@@ -183,6 +190,9 @@ class PoseWearCatalogRepository implements CatalogRepository {
         ?item.line,
         ?item.section,
         ?item.length,
+        ?item.hairStyle,
+        if (item.isPopular) '热门',
+        if (item.isFeatured) '精选',
         if (adult) '18+',
       ];
       result.add(
@@ -203,12 +213,136 @@ class PoseWearCatalogRepository implements CatalogRepository {
           attribution: '$author · $source',
           isAdult: adult,
           gender: _genderFor(kind, '$titleZh $titleEn $promptZh $promptEn'),
+          portraitSection: item.section,
+          portraitHairLength: item.length,
+          portraitHairStyle: item.hairStyle,
+          isPopular: item.isPopular,
+          isFeatured: item.isFeatured,
           tags: tags,
           angles: angles,
         ),
       );
     }
     return result;
+  }
+
+  List<CatalogAsset> _readPoseAssets(
+    List<PoseWearCatalogItemDto> modelItems,
+    List<PoseWearCatalogItemDto> depthItems,
+    String assetBase,
+  ) {
+    final modelById = <String, PoseWearCatalogItemDto>{};
+    for (final item in modelItems) {
+      final id = _firstNonEmpty([item.id]);
+      if (id != null) modelById[id] = item;
+    }
+    final depthById = <String, PoseWearCatalogItemDto>{};
+    for (final item in depthItems) {
+      final id = _firstNonEmpty([item.id]);
+      if (id != null) depthById[id] = item;
+    }
+    final ids = <String>{
+      ...modelById.keys,
+      ...depthById.keys,
+    }.toList(growable: false)..sort();
+    final assets = <CatalogAsset>[];
+    for (final id in ids) {
+      final modelItem = modelById[id];
+      final depthItem = depthById[id];
+      final metadata = modelItem ?? depthItem!;
+      final modelMedia = modelItem == null
+          ? null
+          : _readPoseMedia(modelItem, assetBase);
+      final depthMedia = depthItem == null
+          ? null
+          : _readPoseMedia(depthItem, assetBase);
+      final defaultMedia = modelMedia ?? depthMedia;
+      if (defaultMedia == null) continue;
+
+      final titleZh =
+          _firstNonEmpty([
+            metadata.promptZh,
+            metadata.titleZh,
+            metadata.titleJa,
+          ]) ??
+          id;
+      final titleEn =
+          _firstNonEmpty([
+            metadata.promptEn,
+            metadata.titleEn,
+            metadata.titleEnShort,
+            metadata.titleEnSnake,
+          ]) ??
+          id;
+      final line = _firstNonEmpty([metadata.line]);
+      final category = _firstNonEmpty([metadata.category]);
+      final adult = const {'全身·性感', '双人互动'}.contains(line);
+      final source = _sourceFor(GalleryCategory.pose);
+      const author = 'ギア / @giaaibusi';
+      const license = '未注明；再使用前需联系作者';
+      final mediaByRender = <CatalogPoseRenderMode, CatalogPoseMedia>{};
+      if (modelMedia != null) {
+        mediaByRender[CatalogPoseRenderMode.model] = modelMedia;
+      }
+      if (depthMedia != null) {
+        mediaByRender[CatalogPoseRenderMode.depth] = depthMedia;
+      }
+      assets.add(
+        CatalogAsset(
+          id: 'pose:$id',
+          titleZh: titleZh,
+          titleEn: titleEn,
+          category: GalleryCategory.pose,
+          categoryLabelZh: _categoryZh(GalleryCategory.pose),
+          categoryLabelEn: _categoryEn(GalleryCategory.pose),
+          promptZh: titleZh,
+          promptEn: titleEn,
+          thumbnailUrl: defaultMedia.thumbnailUrl,
+          imageUrl: defaultMedia.imageUrl,
+          sourceUrl: source,
+          author: author,
+          license: license,
+          attribution: '$author · $source',
+          isAdult: adult,
+          poseNumber: metadata.number,
+          poseLine: line,
+          poseCategory: category,
+          poseMediaByRender: mediaByRender,
+          tags: [?line, ?category, if (adult) '18+'],
+          angles: defaultMedia.angles,
+        ),
+      );
+    }
+    return assets;
+  }
+
+  CatalogPoseMedia? _readPoseMedia(
+    PoseWearCatalogItemDto item,
+    String assetBase,
+  ) {
+    final angles = <CatalogAngle>[
+      for (final angle in item.angles)
+        if (_firstNonEmpty([angle.thumbnail, angle.image]) != null &&
+            _firstNonEmpty([angle.image, angle.thumbnail]) != null)
+          CatalogAngle(
+            titleZh: angle.titleZh ?? '正面',
+            titleEn: angle.titleEn ?? 'Front',
+            thumbnailUrl: _resolveAsset(
+              _firstNonEmpty([angle.thumbnail, angle.image])!,
+              assetBase,
+            ),
+            imageUrl: _resolveAsset(
+              _firstNonEmpty([angle.image, angle.thumbnail])!,
+              assetBase,
+            ),
+          ),
+    ];
+    if (angles.isEmpty) return null;
+    return CatalogPoseMedia(
+      thumbnailUrl: angles.first.thumbnailUrl,
+      imageUrl: angles.first.imageUrl,
+      angles: angles,
+    );
   }
 
   String? _firstNonEmpty(List<String?> values) {

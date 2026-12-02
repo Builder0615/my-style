@@ -1,11 +1,8 @@
-import 'dart:io';
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/logging/dio_log_interceptor.dart';
 import '../../features/settings/domain/provider_profile.dart';
@@ -13,7 +10,7 @@ import '../../features/settings/domain/provider_repository.dart';
 import '../../features/studio/domain/generation_gateway.dart';
 import '../../features/studio/domain/generation_types.dart';
 import '../../features/studio/domain/provider_adapter.dart';
-import '../../features/studio/domain/result_repository.dart';
+import '../../features/studio/domain/prompt_optimization_gateway.dart';
 import 'adapters/agnes_image_adapter.dart';
 import 'adapters/google_gemini_adapter.dart';
 import 'adapters/openai_compatible_adapter.dart';
@@ -26,142 +23,9 @@ import 'provider_adapter.dart';
 export '../../features/studio/domain/generation_gateway.dart';
 export '../../features/studio/domain/generation_types.dart';
 export '../../features/studio/domain/photo_repository.dart';
-export '../../features/studio/domain/result_repository.dart';
 
-class LocalResultRepository implements ResultRepository {
-  LocalResultRepository(this._logger, this._preferences);
-
-  final Logger _logger;
-  final SharedPreferences _preferences;
-  static const _recordsKey = 'generation.records.v1';
-  static const _maximumRecords = 50;
-
-  @override
-  Future<String> save(GenerationResult result) async {
-    try {
-      final root = await getApplicationDocumentsDirectory();
-      final folder = Directory('${root.path}/posewear/results');
-      await folder.create(recursive: true);
-      final extension = switch (result.mimeType) {
-        'image/jpeg' => 'jpg',
-        'image/webp' => 'webp',
-        'image/gif' => 'gif',
-        'image/svg+xml' => 'svg',
-        _ => 'png',
-      };
-      final path =
-          '${folder.path}/try-on-${DateTime.now().millisecondsSinceEpoch}.$extension';
-      await File(path).writeAsBytes(result.bytes, flush: true);
-      final records = (await listRecords()).toList();
-      records.insert(
-        0,
-        GeneratedRecord(
-          id: path,
-          path: path,
-          savedAt: DateTime.now(),
-          mimeType: result.mimeType,
-        ),
-      );
-      for (final old in records.skip(_maximumRecords)) {
-        await _deleteFileIfOwned(old.path);
-      }
-      await _saveRecords(records.take(_maximumRecords).toList());
-      _logger.i(
-        () =>
-            '[LocalResultRepository] Generated image saved bytes=${result.bytes.length} format=$extension',
-      );
-      return path;
-    } catch (error) {
-      _logger.e(
-        () =>
-            '[LocalResultRepository] Generated image save failed error=${error.runtimeType}',
-      );
-      rethrow;
-    }
-  }
-
-  @override
-  Future<List<GeneratedRecord>> listRecords() async {
-    final raw = _preferences.getString(_recordsKey);
-    if (raw == null || raw.isEmpty) return const [];
-    final folder = await _resultFolder();
-    try {
-      final decoded = jsonDecode(raw) as List<Object?>;
-      final records = <GeneratedRecord>[];
-      for (final entry in decoded.whereType<Map<String, Object?>>()) {
-        try {
-          final record = GeneratedRecord.fromJson(entry);
-          if (!_isOwnedPath(record.path, folder.path)) continue;
-          if (!await File(record.path).exists()) continue;
-          records.add(record);
-        } on Object {
-          continue;
-        }
-      }
-      return records;
-    } on FormatException {
-      return const [];
-    } on TypeError {
-      return const [];
-    }
-  }
-
-  @override
-  Future<Uint8List> readRecord(GeneratedRecord record) async {
-    final folder = await _resultFolder();
-    if (!_isOwnedPath(record.path, folder.path)) {
-      throw const FileSystemException('Record path is outside app storage.');
-    }
-    return File(record.path).readAsBytes();
-  }
-
-  @override
-  Future<void> deleteRecord(GeneratedRecord record) async {
-    final folder = await _resultFolder();
-    if (!_isOwnedPath(record.path, folder.path)) return;
-    await _deleteFileIfOwned(record.path);
-    final records = (await listRecords())
-        .where((item) => item.id != record.id)
-        .toList(growable: false);
-    await _saveRecords(records);
-  }
-
-  @override
-  Future<void> clearRecords() async {
-    final records = await listRecords();
-    for (final record in records) {
-      await _deleteFileIfOwned(record.path);
-    }
-    await _saveRecords(const []);
-  }
-
-  Future<Directory> _resultFolder() async {
-    final root = await getApplicationDocumentsDirectory();
-    final folder = Directory('${root.path}/posewear/results');
-    await folder.create(recursive: true);
-    return folder;
-  }
-
-  bool _isOwnedPath(String path, String folderPath) =>
-      path.startsWith('$folderPath${Platform.pathSeparator}') &&
-      !path.contains('..');
-
-  Future<void> _deleteFileIfOwned(String path) async {
-    final folder = await _resultFolder();
-    if (!_isOwnedPath(path, folder.path)) return;
-    final file = File(path);
-    if (await file.exists()) await file.delete();
-  }
-
-  Future<void> _saveRecords(List<GeneratedRecord> records) async {
-    await _preferences.setString(
-      _recordsKey,
-      jsonEncode(records.map((record) => record.toJson()).toList()),
-    );
-  }
-}
-
-class DirectGenerationGateway implements GenerationGateway {
+class DirectGenerationGateway
+    implements GenerationGateway, PromptOptimizationGateway {
   DirectGenerationGateway({
     required this._providerRepository,
     required Logger logger,
@@ -191,6 +55,69 @@ class DirectGenerationGateway implements GenerationGateway {
           ?.capabilitiesFor(profile)
           .maximumReferenceImages ??
       0;
+
+  @override
+  Future<String> optimizePrompt({
+    required ProviderProfile textProfile,
+    required String basePrompt,
+    required List<SelectedPhoto> photos,
+    required List<String> photoRoles,
+  }) async {
+    final apiKey = await _providerRepository.readApiKey(textProfile);
+    if (apiKey == null || apiKey.isEmpty) {
+      throw const ProviderRequestException(ProviderFailureKind.authentication);
+    }
+    final stopwatch = Stopwatch()..start();
+    _logger.i(
+      () =>
+          '[DirectGenerationGateway] Prompt optimization started provider=${textProfile.providerId} referenceImages=${photos.length}',
+    );
+    try {
+      final prompt = await _requestOptimizedPrompt(
+        profile: textProfile,
+        apiKey: apiKey,
+        basePrompt: basePrompt,
+        photos: photos,
+        photoRoles: photoRoles,
+      );
+      final normalized = prompt.trim();
+      if (normalized.isEmpty) {
+        throw const ProviderRequestException(ProviderFailureKind.request);
+      }
+      _logger.i(
+        () =>
+            '[DirectGenerationGateway] Prompt optimization completed provider=${textProfile.providerId} duration=${stopwatch.elapsedMilliseconds}ms',
+      );
+      return normalized.length > 12000
+          ? normalized.substring(0, 12000)
+          : normalized;
+    } on ProviderRequestException catch (error) {
+      _logger.w(
+        () =>
+            '[DirectGenerationGateway] Prompt optimization failed provider=${textProfile.providerId} reason=${error.kind.name} duration=${stopwatch.elapsedMilliseconds}ms',
+      );
+      rethrow;
+    } on DioException catch (error) {
+      final failure = _mapDioFailure(error);
+      _logger.w(
+        () =>
+            '[DirectGenerationGateway] Prompt optimization failed provider=${textProfile.providerId} reason=${failure.name} duration=${stopwatch.elapsedMilliseconds}ms',
+      );
+      throw ProviderRequestException(failure);
+    } on SocketException {
+      _logger.w(
+        () =>
+            '[DirectGenerationGateway] Prompt optimization failed provider=${textProfile.providerId} reason=network duration=${stopwatch.elapsedMilliseconds}ms',
+      );
+      throw const ProviderRequestException(ProviderFailureKind.network);
+    } on Object catch (error) {
+      _logger.e(
+        () =>
+            '[DirectGenerationGateway] Prompt optimization failed provider=${textProfile.providerId} error=${error.runtimeType} duration=${stopwatch.elapsedMilliseconds}ms',
+      );
+      rethrow;
+    }
+  }
 
   @override
   Future<GenerationResult> generate({
@@ -287,6 +214,214 @@ class DirectGenerationGateway implements GenerationGateway {
     AgnesImageAdapter(dio),
     OpenAiCompatibleAdapter(dio),
   ];
+
+  Future<String> _requestOptimizedPrompt({
+    required ProviderProfile profile,
+    required String apiKey,
+    required String basePrompt,
+    required List<SelectedPhoto> photos,
+    required List<String> photoRoles,
+  }) async {
+    final roles = [
+      for (var index = 0; index < photos.length; index++)
+        'Image ${index + 1}: ${index < photoRoles.length ? photoRoles[index] : 'fashion reference'}',
+    ].join('\n');
+    const systemPrompt =
+        'You optimize image-generation prompts. Inspect every supplied image and '
+        'preserve the requested identity, garment details, pose, framing, camera '
+        'view and full-body composition. Return only one polished image-generation '
+        'prompt in English, with no preamble, markdown, analysis or alternatives. '
+        'Preserve every explicit background instruction from the draft. If the '
+        'draft does not request a different background, require a fully '
+        'transparent background with a real alpha channel, with no white or gray '
+        'backdrop, scenery, floor or props. Never weaken safety rules and never '
+        'invent personal identity details that are not visible.';
+    final textPrompt = [
+      'Rewrite the following draft into clearer visual instructions for an image '
+          'model. Keep all non-negotiable reference roles and output constraints.',
+      if (roles.isNotEmpty) 'Reference images:\n$roles',
+      'Draft:\n$basePrompt',
+    ].join('\n\n');
+
+    switch (profile.providerId) {
+      case 'google-gemini':
+        final uri = _textEndpoint(
+          profile.baseUrl,
+          'models/${Uri.encodeComponent(profile.model)}:generateContent',
+        );
+        final response = await _dio.post<Object?>(
+          uri.toString(),
+          options: Options(
+            headers: {
+              'x-goog-api-key': apiKey,
+              'Content-Type': 'application/json',
+            },
+          ),
+          data: {
+            'systemInstruction': {
+              'parts': [
+                {'text': systemPrompt},
+              ],
+            },
+            'contents': [
+              {
+                'role': 'user',
+                'parts': [
+                  {'text': textPrompt},
+                  for (final photo in photos)
+                    {
+                      'inline_data': {
+                        'mime_type': photo.mimeType,
+                        'data': base64Encode(photo.bytes),
+                      },
+                    },
+                ],
+              },
+            ],
+            'generationConfig': {'temperature': 0.2, 'maxOutputTokens': 1400},
+          },
+        );
+        return _extractGeminiText(response.data);
+      case 'anthropic-claude':
+        final uri = _textEndpoint(profile.baseUrl, 'messages');
+        final response = await _dio.post<Object?>(
+          uri.toString(),
+          options: Options(
+            headers: {
+              'x-api-key': apiKey,
+              'anthropic-version': '2023-06-01',
+              'Content-Type': 'application/json',
+            },
+          ),
+          data: {
+            'model': profile.model,
+            'max_tokens': 1400,
+            'temperature': 0.2,
+            'system': systemPrompt,
+            'messages': [
+              {
+                'role': 'user',
+                'content': [
+                  {'type': 'text', 'text': textPrompt},
+                  for (final photo in photos)
+                    {
+                      'type': 'image',
+                      'source': {
+                        'type': 'base64',
+                        'media_type': photo.mimeType,
+                        'data': base64Encode(photo.bytes),
+                      },
+                    },
+                ],
+              },
+            ],
+          },
+        );
+        return _extractAnthropicText(response.data);
+      default:
+        final path = profile.providerId == 'opencode-go'
+            ? 'v1/chat/completions'
+            : 'chat/completions';
+        final uri = _textEndpoint(profile.baseUrl, path);
+        final response = await _dio.post<Object?>(
+          uri.toString(),
+          options: Options(
+            headers: {
+              'Authorization': 'Bearer $apiKey',
+              'Content-Type': 'application/json',
+            },
+          ),
+          data: {
+            'model': profile.model,
+            'temperature': 0.2,
+            'max_tokens': 1400,
+            'messages': [
+              {'role': 'system', 'content': systemPrompt},
+              {
+                'role': 'user',
+                'content': [
+                  {'type': 'text', 'text': textPrompt},
+                  for (final photo in photos)
+                    {
+                      'type': 'image_url',
+                      'image_url': {
+                        'url':
+                            'data:${photo.mimeType};base64,${base64Encode(photo.bytes)}',
+                      },
+                    },
+                ],
+              },
+            ],
+          },
+        );
+        return _extractOpenAiText(response.data);
+    }
+  }
+
+  Uri _textEndpoint(String baseUrl, String path) {
+    final base = Uri.parse(baseUrl.trim());
+    final basePath = base.path.replaceAll(RegExp(r'/+$'), '');
+    return base.replace(path: '$basePath/$path', query: null, fragment: null);
+  }
+
+  String _extractOpenAiText(Object? response) {
+    final data = _asStringMap(response);
+    final choices = data['choices'];
+    if (choices is List && choices.isNotEmpty) {
+      final message = _asStringMap(_asStringMap(choices.first)['message']);
+      final content = message['content'];
+      if (content is String && content.trim().isNotEmpty) return content;
+      if (content is List) {
+        final text = content
+            .map(_asStringMap)
+            .where((part) => part['text'] is String)
+            .map((part) => part['text']! as String)
+            .join('\n')
+            .trim();
+        if (text.isNotEmpty) return text;
+      }
+    }
+    throw const ProviderRequestException(ProviderFailureKind.request);
+  }
+
+  String _extractGeminiText(Object? response) {
+    final candidates = _asStringMap(response)['candidates'];
+    if (candidates is List && candidates.isNotEmpty) {
+      final content = _asStringMap(_asStringMap(candidates.first)['content']);
+      final parts = content['parts'];
+      if (parts is List) {
+        final text = parts
+            .map(_asStringMap)
+            .where((part) => part['text'] is String)
+            .map((part) => part['text']! as String)
+            .join('\n')
+            .trim();
+        if (text.isNotEmpty) return text;
+      }
+    }
+    throw const ProviderRequestException(ProviderFailureKind.request);
+  }
+
+  String _extractAnthropicText(Object? response) {
+    final content = _asStringMap(response)['content'];
+    if (content is List) {
+      final text = content
+          .map(_asStringMap)
+          .where((part) => part['type'] == 'text' && part['text'] is String)
+          .map((part) => part['text']! as String)
+          .join('\n')
+          .trim();
+      if (text.isNotEmpty) return text;
+    }
+    throw const ProviderRequestException(ProviderFailureKind.request);
+  }
+
+  Map<String, Object?> _asStringMap(Object? value) {
+    if (value is Map<Object?, Object?>) {
+      return value.map((key, value) => MapEntry(key.toString(), value));
+    }
+    throw const ProviderRequestException(ProviderFailureKind.request);
+  }
 
   ProviderFailureKind _mapDioFailure(DioException error) {
     final status = error.response?.statusCode;

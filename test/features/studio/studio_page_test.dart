@@ -6,22 +6,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:logger/logger.dart';
 import 'package:posewear/core/app/app_translations.dart';
+import 'package:posewear/core/app/routes/app_routes.dart';
 import 'package:posewear/core/design_system/posewear_icons.dart';
 import 'package:posewear/core/design_system/posewear_search_field.dart';
 import 'package:posewear/features/gallery/controllers/gallery_controller.dart';
 import 'package:posewear/features/gallery/domain/catalog_asset.dart';
 import 'package:posewear/features/gallery/domain/catalog_repository.dart';
-import 'package:posewear/features/gallery/domain/inspiration_repository.dart';
 import 'package:posewear/features/home/controllers/home_controller.dart';
 import 'package:posewear/features/settings/controllers/provider_settings_controller.dart';
+import 'package:posewear/features/settings/domain/model_selection.dart';
+import 'package:posewear/features/settings/domain/provider_model.dart';
 import 'package:posewear/features/settings/domain/provider_profile.dart';
 import 'package:posewear/features/settings/domain/provider_repository.dart';
 import 'package:posewear/features/studio/controllers/studio_controller.dart';
+import 'package:posewear/features/studio/domain/background_removal_service.dart';
 import 'package:posewear/features/studio/domain/generation_gateway.dart';
 import 'package:posewear/features/studio/domain/generation_types.dart';
 import 'package:posewear/features/studio/domain/photo_repository.dart';
+import 'package:posewear/features/studio/domain/prompt_optimization_gateway.dart';
 import 'package:posewear/features/studio/domain/result_export_repository.dart';
-import 'package:posewear/features/studio/domain/result_repository.dart';
 import 'package:posewear/features/studio/domain/studio_preferences_repository.dart';
 import 'package:posewear/features/studio/presentation/studio_page.dart';
 import 'package:posewear/features/studio/presentation/try_on_result_page.dart';
@@ -106,8 +109,6 @@ void main() {
       await harness.register();
       final gallery = GalleryController(
         catalogRepository: _FakeCatalogRepository(),
-        stateRepository: _FakeCatalogStateRepository(),
-        inspirationRepository: _FakeInspirationRepository(),
         providerRepository: _FakeProviderRepository(const []),
         generationGateway: harness.gateway,
         logger: harness.logger,
@@ -198,9 +199,9 @@ void main() {
     await tester.tap(modelPicker);
     await tester.pumpAndSettle();
 
-    expect(find.text('OpenCode Go'), findsOneWidget);
-    expect(find.text('文本'), findsOneWidget);
-    expect(find.textContaining('DeepSeek 是文本模型'), findsOneWidget);
+    expect(find.text('选择生成模型'), findsOneWidget);
+    expect(find.text('OpenCode Go'), findsNothing);
+    expect(find.text('文本'), findsNothing);
     expect(find.text('添加支持生图的服务商'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.binding.setSurfaceSize(null);
@@ -214,7 +215,10 @@ void main() {
     await harness.register();
     await harness.studio.restoreLastSelectedModel();
 
-    expect(harness.studio.selectedProfileId.value, _Harness._secondProvider.id);
+    expect(
+      harness.studio.selectedModel.value?.profileId,
+      _Harness._secondProvider.id,
+    );
     await harness.studio.selectProvider(_Harness._defaultProvider.id);
     expect(harness.preferences.lastModelId, _Harness._defaultProvider.id);
   });
@@ -237,6 +241,26 @@ void main() {
     expect(error, 'studio_error_person_required');
     expect(harness.gateway.calls, 0);
   });
+
+  test(
+    'optimizes a try-on prompt with the default vision text model',
+    () async {
+      harness = _Harness.withPromptOptimization();
+      await harness.register();
+      await harness.providerSettings.setPromptOptimizationEnabled(true);
+      harness.studio.attachCatalogPhoto(
+        PhotoRole.person,
+        SelectedPhoto(bytes: _testPng),
+      );
+
+      final error = await harness.studio.generate();
+
+      expect(error, isNull);
+      expect(harness.gateway.optimizationCalls, 1);
+      expect(harness.gateway.calls, 1);
+      expect(harness.gateway.lastPrompt, _FakeGateway.optimizedPrompt);
+    },
+  );
 
   testWidgets(
     'shows estimated image progress and keeps generation disabled in flight',
@@ -302,21 +326,115 @@ void main() {
       await harness.studio.selectProvider(harness.provider.id);
       await harness.studio.choosePhoto(PhotoRole.person);
       await harness.studio.choosePhoto(PhotoRole.outfit);
+      await harness.studio.choosePhoto(PhotoRole.pose);
 
       final error = await harness.studio.generate();
 
       expect(error, isNull);
       expect(harness.gateway.calls, 1);
-      expect(harness.gateway.lastPhotos, hasLength(2));
+      expect(harness.gateway.lastPhotos, hasLength(3));
       expect(harness.gateway.lastPrompt, isNotEmpty);
+      expect(
+        harness.gateway.lastPrompt,
+        contains('Image 1 is the person reference'),
+      );
+      expect(
+        harness.gateway.lastPrompt,
+        contains('Preserve the exact facial identity'),
+      );
+      expect(
+        harness.gateway.lastPrompt,
+        contains('Image 2 is the outfit reference'),
+      );
+      expect(harness.gateway.lastPrompt, contains('Preserve its silhouette'));
+      expect(
+        harness.gateway.lastPrompt,
+        contains('Image 3 is the pose reference'),
+      );
+      expect(
+        harness.gateway.lastPrompt,
+        contains('Match its body orientation'),
+      );
+      expect(
+        harness.gateway.lastPrompt,
+        contains('fully transparent background with a real alpha channel'),
+      );
       expect(harness.studio.result.value, isNotNull);
-      expect(harness.results.savedCount, 0);
       expect(harness.resultExports.savedImages, isEmpty);
     },
   );
 
+  test('preserves an explicitly requested try-on background', () async {
+    harness = _Harness.withReadyProvider();
+    await harness.register();
+    await harness.studio.selectProvider(harness.provider.id);
+    await harness.studio.choosePhoto(PhotoRole.person);
+    harness.studio.usePrompt('背景改为夜晚城市街头');
+
+    final error = await harness.studio.generate();
+
+    expect(error, isNull);
+    expect(harness.gateway.lastPrompt, contains('背景改为夜晚城市街头'));
+    expect(
+      harness.gateway.lastPrompt,
+      contains('if the user prompt above explicitly requests another'),
+    );
+    expect(
+      harness.gateway.lastPrompt,
+      contains('Otherwise, output a fully transparent background'),
+    );
+  });
+
+  test('removes a default try-on background on the device', () async {
+    final service = _FakeBackgroundRemovalService();
+    harness = _Harness(
+      profiles: const [_Harness._defaultProvider],
+      backgroundRemovalService: service,
+    );
+    await harness.register();
+    await harness.studio.choosePhoto(PhotoRole.person);
+
+    final error = await harness.studio.generate();
+
+    expect(error, isNull);
+    expect(service.calls, 1);
+    expect(harness.studio.result.value?.mimeType, 'image/png');
+    expect(harness.studio.result.value?.bytes, orderedEquals(_cutoutPng));
+  });
+
+  test('does not replace an explicitly requested background', () async {
+    final service = _FakeBackgroundRemovalService();
+    harness = _Harness(
+      profiles: const [_Harness._defaultProvider],
+      backgroundRemovalService: service,
+    );
+    await harness.register();
+    await harness.studio.choosePhoto(PhotoRole.person);
+    harness.studio.usePrompt('背景改为夜晚城市街头');
+
+    final error = await harness.studio.generate();
+
+    expect(error, isNull);
+    expect(service.calls, 0);
+    expect(harness.studio.result.value?.bytes, orderedEquals(_testPng));
+  });
+
+  test('keeps the generated result when local cutout fails', () async {
+    harness = _Harness(
+      profiles: const [_Harness._defaultProvider],
+      backgroundRemovalService: _FailingBackgroundRemovalService(),
+    );
+    await harness.register();
+    await harness.studio.choosePhoto(PhotoRole.person);
+
+    final error = await harness.studio.generate();
+
+    expect(error, isNull);
+    expect(harness.studio.result.value?.bytes, orderedEquals(_testPng));
+  });
+
   test(
-    'saves to local history and gallery only after explicit confirmation',
+    'saves to the system gallery only after explicit confirmation',
     () async {
       harness = _Harness.withReadyProvider();
       await harness.register();
@@ -325,14 +443,11 @@ void main() {
 
       expect(await harness.studio.generate(), isNull);
       final generated = harness.studio.result.value!;
-      expect(harness.results.savedCount, 0);
       expect(harness.resultExports.savedImages, isEmpty);
 
       await harness.studio.saveResult(generated);
 
-      expect(harness.results.savedCount, 1);
       expect(harness.resultExports.savedImages, [generated]);
-      expect(harness.studio.savedPath.value, '/tmp/test-result.png');
     },
   );
 
@@ -355,8 +470,25 @@ void main() {
     expect(find.text('分享'), findsOneWidget);
     expect(find.text('保存'), findsOneWidget);
     expect(find.byKey(const ValueKey('try-on-final-image')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('try-on-result-image-frame')),
+        matching: find.byType(ColoredBox),
+      ),
+      findsNothing,
+    );
     expect(find.text('原图'), findsNothing);
     expect(find.text('试穿效果'), findsNothing);
+    final shareButton = tester.widget<TButton>(
+      find.byKey(const ValueKey('result-share-button')),
+    );
+    final saveButton = tester.widget<TButton>(
+      find.byKey(const ValueKey('result-save-button')),
+    );
+    expect(shareButton.variant, TButtonVariant.fill);
+    expect(shareButton.colorPreset, TButtonColorPreset.defaultTheme);
+    expect(saveButton.variant, TButtonVariant.ghost);
+    expect(saveButton.colorPreset, TButtonColorPreset.primary);
 
     await tester.tap(find.byKey(const ValueKey('try-on-final-image')));
     await tester.pump();
@@ -370,14 +502,21 @@ void main() {
 
     await tester.tap(find.text('分享'));
     await tester.pumpAndSettle();
+    expect(find.text('分享方式'), findsOneWidget);
+    expect(find.text('分享成图'), findsOneWidget);
+    expect(find.text('分享穿搭海报'), findsOneWidget);
+    expect(find.text('确认分享'), findsOneWidget);
+    expect(harness.resultExports.sharedImages, isEmpty);
+    await tester.tap(find.text('确认分享'));
+    await tester.pumpAndSettle();
     expect(harness.resultExports.sharedImages, [harness.studio.result.value]);
-    expect(harness.results.savedCount, 0);
 
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
-    expect(find.text('保存方式'), findsOneWidget);
-    expect(find.text('只保存成图'), findsOneWidget);
-    expect(find.text('保存穿搭海报'), findsOneWidget);
+    expect(find.text('导出方式'), findsOneWidget);
+    expect(find.text('仅保存到系统相册，不建立应用内历史'), findsOneWidget);
+    expect(find.text('成图'), findsOneWidget);
+    expect(find.text('穿搭海报'), findsOneWidget);
     expect(find.text('确认保存'), findsOneWidget);
 
     final savePreview = find.byKey(const ValueKey('save-format-image-preview'));
@@ -391,8 +530,91 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('posewear-image-viewer')), findsNothing);
-    expect(find.text('保存方式'), findsOneWidget);
+    expect(find.text('导出方式'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('returns from the result directly to the route before studio', (
+    tester,
+  ) async {
+    harness = _Harness.withReadyProvider();
+    await harness.register();
+    harness.studio.attachCatalogPhoto(
+      PhotoRole.person,
+      SelectedPhoto(bytes: _testPng),
+    );
+    harness.studio.goToStep(StudioController.summaryStep);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.pumpWidget(
+      GetMaterialApp(
+        translations: AppTranslations(),
+        locale: const Locale('zh', 'CN'),
+        fallbackLocale: const Locale('zh', 'CN'),
+        theme: TThemeBuilder.light(TThemeData.defaultData()),
+        home: Scaffold(
+          body: Center(
+            child: TButton(
+              onPressed: () => Get.toNamed<void>(AppRoutes.studio),
+              child: const Text('打开试穿'),
+            ),
+          ),
+        ),
+        getPages: [
+          GetPage(name: AppRoutes.studio, page: () => const StudioPage()),
+          GetPage(
+            name: AppRoutes.studioResult,
+            page: () =>
+                TryOnResultPage(posterCapture: (_, _) async => Uint8List(256)),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('打开试穿'));
+    await tester.pumpAndSettle();
+    expect(find.text('确认试穿'), findsOneWidget);
+
+    await tester.tap(find.text('开始生成'));
+    await tester.pumpAndSettle();
+    expect(find.text('试穿结果'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('打开试穿'), findsOneWidget);
+    expect(find.text('确认试穿'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('shares the composed poster when selected', (tester) async {
+    await harness.register();
+    harness.studio.result.value = GenerationResult(_testPng);
+    harness.studio.personPhoto.value = SelectedPhoto(bytes: _testPng);
+    harness.studio.outfitPhoto.value = SelectedPhoto(bytes: _testPng);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.pumpWidget(
+      harness.app(
+        home: TryOnResultPage(posterCapture: (_, _) async => Uint8List(256)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('分享'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('分享穿搭海报'));
+    await tester.pump();
+    await tester.tap(find.text('确认分享'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(harness.resultExports.sharedImages, hasLength(1));
+    expect(
+      harness.resultExports.sharedImages.single.bytes.length,
+      greaterThan(100),
+    );
     await tester.binding.setSurfaceSize(null);
   });
 
@@ -413,14 +635,13 @@ void main() {
 
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('保存穿搭海报'));
+    await tester.tap(find.text('穿搭海报'));
     await tester.pump();
     await tester.tap(find.text('确认保存'));
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(harness.results.savedCount, 1);
     expect(harness.resultExports.savedImages, hasLength(1));
     expect(harness.resultExports.savedImages.single.mimeType, 'image/png');
     expect(
@@ -437,15 +658,25 @@ final _testPng = Uint8List.fromList(
   ),
 );
 
+final _cutoutPng = Uint8List.fromList(const [137, 80, 78, 71, 13, 10, 26, 10]);
+
 class _Harness {
-  _Harness({List<ProviderProfile> profiles = const [], String? lastModelId})
-    : profiles = profiles,
-      provider = profiles.isEmpty ? _defaultProvider : profiles.first,
-      preferences = _FakeStudioPreferencesRepository(lastModelId),
-      logger = Logger(level: Level.off);
+  _Harness({
+    List<ProviderProfile> profiles = const [],
+    String? lastModelId,
+    this.backgroundRemovalService,
+  }) : profiles = profiles,
+       provider = profiles.isEmpty ? _defaultProvider : profiles.first,
+       preferences = _FakeStudioPreferencesRepository(
+         _restoredSelection(profiles, lastModelId),
+       ),
+       logger = Logger(level: Level.off);
 
   factory _Harness.withReadyProvider() =>
       _Harness(profiles: [_defaultProvider]);
+
+  factory _Harness.withPromptOptimization() =>
+      _Harness(profiles: [_promptOptimizationProvider]);
 
   final List<ProviderProfile> profiles;
   final ProviderProfile provider;
@@ -453,9 +684,9 @@ class _Harness {
   final Logger logger;
   final _FakeGateway gateway = _FakeGateway();
   final _FakePhotoRepository photos = _FakePhotoRepository();
-  final _FakeResultRepository results = _FakeResultRepository();
   final _FakeResultExportRepository resultExports =
       _FakeResultExportRepository();
+  final BackgroundRemovalService? backgroundRemovalService;
   late ProviderSettingsController providerSettings;
   late StudioController studio;
 
@@ -471,10 +702,11 @@ class _Harness {
     studio = StudioController(
       generationGateway: gateway,
       photoRepository: photos,
-      resultRepository: results,
       resultExportRepository: resultExports,
       preferencesRepository: preferences,
       providerSettings: providerSettings,
+      promptOptimizationGateway: gateway,
+      backgroundRemovalService: backgroundRemovalService,
       logger: logger,
     );
     Get.put<StudioController>(studio);
@@ -522,16 +754,92 @@ class _Harness {
     hasApiKey: true,
     supportsImageGeneration: false,
   );
+
+  static const _promptOptimizationProvider = ProviderProfile(
+    id: 'prompt-routing-profile',
+    providerId: 'openai-images',
+    name: 'Prompt Routing Provider',
+    baseUrl: 'https://api.example.com/v1',
+    protocol: 'OpenAI Images API',
+    model: 'image-model',
+    hasApiKey: true,
+    supportsImageGeneration: true,
+    enabledModels: [
+      ProviderModelConfig(
+        id: 'image-model',
+        name: 'Image Model',
+        capabilities: {ProviderModelCapability.image},
+      ),
+      ProviderModelConfig(
+        id: 'vision-text-model',
+        name: 'Vision Text Model',
+        capabilities: {ProviderModelCapability.text},
+        inputCapabilities: {ProviderModelInputCapability.image},
+      ),
+    ],
+  );
+
+  static ModelSelection? _restoredSelection(
+    List<ProviderProfile> profiles,
+    String? profileId,
+  ) {
+    if (profileId == null) return null;
+    for (final profile in profiles) {
+      if (profile.id != profileId) continue;
+      final models = profile.effectiveEnabledModels;
+      if (models.isEmpty) return null;
+      return ModelSelection(profileId: profile.id, modelId: models.first.id);
+    }
+    return null;
+  }
 }
 
-class _FakeGateway implements GenerationGateway {
+class _FakeBackgroundRemovalService implements BackgroundRemovalService {
   int calls = 0;
+
+  @override
+  Future<Uint8List> removeBackground(
+    Uint8List imageBytes, {
+    String mimeType = 'image/png',
+  }) async {
+    calls++;
+    return _cutoutPng;
+  }
+}
+
+class _FailingBackgroundRemovalService implements BackgroundRemovalService {
+  @override
+  Future<Uint8List> removeBackground(
+    Uint8List imageBytes, {
+    String mimeType = 'image/png',
+  }) {
+    throw StateError('cutout unavailable');
+  }
+}
+
+class _FakeGateway implements GenerationGateway, PromptOptimizationGateway {
+  static const optimizedPrompt =
+      'A concise optimized fashion try-on prompt with every reference preserved.';
+
+  int calls = 0;
+  int optimizationCalls = 0;
   String? lastPrompt;
   List<SelectedPhoto> lastPhotos = const [];
   Completer<GenerationResult>? pending;
 
   @override
   int maximumReferenceImagesFor(ProviderProfile profile) => 3;
+
+  @override
+  Future<String> optimizePrompt({
+    required ProviderProfile textProfile,
+    required String basePrompt,
+    required List<SelectedPhoto> photos,
+    required List<String> photoRoles,
+  }) async {
+    optimizationCalls++;
+    return optimizedPrompt;
+  }
 
   @override
   Future<GenerationResult> generate({
@@ -574,28 +882,6 @@ class _FakeResultExportRepository implements ResultExportRepository {
   }
 }
 
-class _FakeResultRepository implements ResultRepository {
-  int savedCount = 0;
-
-  @override
-  Future<String> save(GenerationResult result) async {
-    savedCount++;
-    return '/tmp/test-result.png';
-  }
-
-  @override
-  Future<void> clearRecords() async {}
-
-  @override
-  Future<void> deleteRecord(GeneratedRecord record) async {}
-
-  @override
-  Future<List<GeneratedRecord>> listRecords() async => const [];
-
-  @override
-  Future<Uint8List> readRecord(GeneratedRecord record) async => Uint8List(0);
-}
-
 class _FakeProviderRepository implements ProviderRepository {
   _FakeProviderRepository(this.profiles);
 
@@ -627,16 +913,18 @@ class _FakeProviderRepository implements ProviderRepository {
 }
 
 class _FakeStudioPreferencesRepository implements StudioPreferencesRepository {
-  _FakeStudioPreferencesRepository(this.lastModelId);
+  _FakeStudioPreferencesRepository(this._lastSelection);
 
-  String? lastModelId;
+  ModelSelection? _lastSelection;
+
+  String? get lastModelId => _lastSelection?.profileId;
 
   @override
-  Future<String?> readLastSelectedModelProfileId() async => lastModelId;
+  Future<ModelSelection?> readLastSelectedModel() async => _lastSelection;
 
   @override
-  Future<void> saveLastSelectedModelProfileId(String profileId) async {
-    lastModelId = profileId;
+  Future<void> saveLastSelectedModel(ModelSelection selection) async {
+    _lastSelection = selection;
   }
 }
 
@@ -646,34 +934,6 @@ class _FakeCatalogRepository implements CatalogRepository {
 
   @override
   Future<Uint8List> fetchImage(String url) async => _testPng;
-}
-
-class _FakeCatalogStateRepository implements CatalogStateRepository {
-  @override
-  Future<Set<String>> loadFavorites() async => const {};
-
-  @override
-  Future<List<String>> loadRecentIds() async => const [];
-
-  @override
-  Future<void> saveFavorites(Set<String> ids) async {}
-
-  @override
-  Future<void> saveRecentIds(List<String> ids) async {}
-}
-
-class _FakeInspirationRepository implements InspirationRepository {
-  @override
-  Future<DailyInspirationSnapshot?> loadForDay(DateTime day) async => null;
-
-  @override
-  Future<Uint8List> readLook(InspirationLook look) async => _testPng;
-
-  @override
-  Future<void> saveForDay(
-    DateTime day,
-    List<InspirationLookContent> looks,
-  ) async {}
 }
 
 const _portraitAsset = CatalogAsset(

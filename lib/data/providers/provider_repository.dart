@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/settings/domain/provider_profile.dart';
+import '../../features/settings/domain/provider_model.dart';
 import '../../features/settings/domain/provider_repository.dart';
 
 export '../../features/settings/domain/provider_repository.dart';
@@ -64,11 +65,40 @@ class LocalProviderRepository implements ProviderRepository {
         value: trimmedKey,
       );
     }
+    final enabledModels = <String, ProviderModelConfig>{};
+    for (final model in profile.effectiveEnabledModels) {
+      final id = model.id.trim();
+      if (id.isEmpty) continue;
+      enabledModels[id] = ProviderModelConfig.inferred(
+        providerId: profile.providerId,
+        id: id,
+        name: model.name.trim(),
+        capabilities: model.capabilities,
+      ).copyWith(inputCapabilities: model.inputCapabilities);
+    }
+    final normalizedModels = enabledModels.values.toList(growable: false);
+    String? primaryImageModel;
+    for (final model in normalizedModels) {
+      if (model.supportsImageGeneration) {
+        primaryImageModel = model.id;
+        break;
+      }
+    }
+    final primaryModel = normalizedModels.isEmpty
+        ? profile.model.trim()
+        : primaryImageModel ?? normalizedModels.first.id;
     final updated = profile.copyWith(
       baseUrl: profile.baseUrl.trim().replaceAll(RegExp(r'/+$'), ''),
-      model: profile.model.trim(),
+      model: primaryModel,
+      modelCapabilities: primaryImageModel == null
+          ? const <ProviderModelCapability>[]
+          : normalizedModels
+                .firstWhere((item) => item.id == primaryImageModel)
+                .capabilities
+                .toList(growable: false),
       region: profile.region.trim(),
       hasApiKey: trimmedKey.isNotEmpty || profile.hasApiKey,
+      enabledModels: normalizedModels,
     );
     final profiles = (await loadProfiles()).toList();
     final existingIndex = profiles.indexWhere((item) => item.id == profile.id);
